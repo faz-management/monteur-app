@@ -3,7 +3,12 @@
    ENDPOINT: Web-App-URL des Google-Apps-Script (endet auf /exec).
    Wird die Seite direkt aus Apps Script ausgeliefert, wird der Wert automatisch gesetzt. */
 /* V28 (18.11.2026): Oberfläche liegt auf GitHub Pages (offlinefähig), Server bleibt Apps Script. */
-var APP_VERSION = "35";
+var APP_VERSION = "36";
+/* V36 (02.12.2026, Florin: „Das muss alles in Rumänisch geschrieben werden für die Monteure“; freie Texte brauchen Server V41):
+   - Bisher waren nur die festen Texte der App rumänisch. Was aus Fieldwire und dem Kalender kommt, stand deutsch da: Status, Feldnamen,
+     Auswahlwerte, „Es fehlt“-Liste, Termin-Titel, Termin-Notiz (Anlass: „Petri 02.12.2026: ab heute auch in T1 Modul A …“ bei Victor), Notiz, Checkpunkte.
+   - Feste Wörter übersetzt die App selbst (WB, fx). Freie Texte des Büros übersetzt der Server (Aktion „uebersetzen“), die App merkt sie sich (TR, ro).
+   - Nur die Anzeige ändert sich. Gerechnet und gesendet wird weiter mit den deutschen Namen. Mit „DE“ oben steht alles im Original da. */
 /* V35 (26.11.2026, Florin; braucht Server V37):
    - Büro-Punkte in der Checkliste: Punkte, die mit „Info:“, „Petri:“, „Pati:“, „Simo:“, „Florin:“ oder „Büro:“ beginnen, sind nur zum Lesen
      und halten FERTIG nicht auf (vorher nur „Info:“).
@@ -30,7 +35,7 @@ var EPS = {
 var ENDPOINT = EPS.live;
 
 var T = {
-  ro:{statusLabel:"Stare actuală",kommen:"SOSIRE",kommenSub:"Început lucru",gehen:"PLECARE",gehenSub:"Sfârșit lucru",
+  ro:{appT:"FAZ Pontaj",statusLabel:"Stare actuală",kommen:"SOSIRE",kommenSub:"Început lucru",gehen:"PLECARE",gehenSub:"Sfârșit lucru",
       pause:"PAUZĂ",pauseSub:"Început pauză",weiter:"CONTINUARE",weiterSub:"Sfârșit pauză",heute:"Astăzi",
       sOff:"Nu lucrez",sOn:"La lucru",sPause:"În pauză",last:"Ultima înregistrare: ",
       saved:"Salvat ✓",queued:"Fără internet. Salvat pe telefon, se trimite automat.",gpsWait:"Se caută locația…",
@@ -68,7 +73,7 @@ var T = {
            "Durata de păstrare: timpii cel puțin 2 ani, locația 3 luni.",
            "Drepturi: acces, rectificare, ștergere, restricționare, opoziție, plângere la autoritatea de supraveghere din Bavaria (BayLDA). Acordul pentru locație poate fi retras oricând în această aplicație sau la birou, fără niciun dezavantaj.",
            "Informarea completă o primiți pe hârtie la birou."]},
-  de:{statusLabel:"Aktueller Stand",kommen:"KOMMEN",kommenSub:"Arbeitsbeginn",gehen:"GEHEN",gehenSub:"Arbeitsende",
+  de:{appT:"FAZ Zeiterfassung",statusLabel:"Aktueller Stand",kommen:"KOMMEN",kommenSub:"Arbeitsbeginn",gehen:"GEHEN",gehenSub:"Arbeitsende",
       pause:"PAUSE",pauseSub:"Pausenbeginn",weiter:"WEITER",weiterSub:"Pausenende",heute:"Heute",
       sOff:"Nicht im Dienst",sOn:"Bei der Arbeit",sPause:"In Pause",last:"Letzte Stempelung: ",
       saved:"Gespeichert ✓",queued:"Kein Internet. Auf dem Handy gespeichert, wird automatisch nachgesendet.",gpsWait:"Standort wird ermittelt…",
@@ -113,6 +118,94 @@ var lang = ls("faz_lang") || "ro";
 var token = null, info = null;
 var queue = []; try{queue = JSON.parse(ls("faz_queue")||"[]")}catch(e){queue=[]}
 var log = []; try{log = JSON.parse(ls("faz_log")||"[]")}catch(e){log=[]}
+
+/* ===== V36: alles, was die Monteure lesen, auf Rumänisch ===== */
+/* 1. Feste Wörter aus Fieldwire (Status, Feldnamen, Auswahlwerte, „Es fehlt“). Schlüssel klein geschrieben, Leerzeichen einfach. Nur Anzeige. */
+var WB={
+ "zu schotten":"De făcut","in bearbeitung":"În lucru","offen":"Deschis","geschottet":"Gata","zu klären/offen":"De clarificat","kein zugang":"Fără acces","kein mangel":"Fără defect",
+ "zu aufnehmen":"De preluat","kv-erstellen":"Ofertă de făcut","kv-vorbereitung":"Ofertă în pregătire","kv bei der prüfung":"Ofertă la verificare","warten auf freig.":"Se așteaptă aprobarea",
+ "aufmass erstellen":"Măsurătoare de făcut","aufmassvorbereitung":"Măsurătoare în pregătire","aufmass bei der prüfung":"Măsurătoare la verificare","aufmass geprüft":"Măsurătoare verificată",
+ "einbau in":"Montat în","neu oder rep.":"Nou sau reparație","zulassungen 1":"Agrement 1","zulassungen 2":"Agrement 2","raumnummer 1":"Numărul camerei 1","raumnummer 2":"Numărul camerei 2",
+ "brand-qualität":"Clasa de rezistență la foc","montagehöhe (m)":"Înălțime de montaj (m)","breite (mm)":"Lățime (mm)","höhe (mm)":"Înălțime (mm)","durchmesser (mm)":"Diametru (mm)","tiefe/dicke (mm)":"Adâncime/grosime (mm)",
+ "monteur 1":"Montator 1","monteur 2":"Montator 2","monteur 3":"Montator 3","notiz":"Notă","duchbruch":"Străpungere","durchbruch":"Străpungere","rohrdurchmesser":"Diametrul țevii",
+ "maße":"Dimensiuni","foto vorher":"Foto înainte","foto nachher":"Foto după","felder nicht geladen – actualizează":"Câmpurile nu s-au încărcat – apasă Actualizează",
+ "massiv wand":"Perete masiv","massivwand":"Perete masiv","leichte trennwand":"Perete ușor (gips-carton)","doden/decke":"Podea/tavan","boden/decke":"Podea/tavan","decke":"Tavan","boden":"Podea","wand":"Perete",
+ "neuerstellung":"Execuție nouă","reparatur":"Reparație","neu":"Nou","rep.":"Reparație","rauchdicht":"Etanș la fum","schallschott":"Trecere fonică (Schallschott)",
+ "checkpunkt nicht lesbar":"Punctul nu a putut fi citit","fieldwire-details nicht geladen":"Detaliile din Fieldwire nu s-au încărcat"
+};
+function fx(s){
+  if(lang!=="ro"||s===null||s===undefined||s==="") return s;
+  var v=WB[String(s).toLowerCase().replace(/\s+/g," ").trim()];
+  if(v!==undefined) return v;
+  var m=String(s).match(/^(\d+) Punkte ohne Haken$/); if(m) return m[1]+(m[1]==="1"?" punct nebifat":" puncte nebifate");
+  return s;
+}
+/* 2. Freie Texte des Büros (Termin-Titel, Termin-Notiz, Notiz, Checkpunkte): rumänische Fassung vom Server, im Handy gemerkt.
+      Solange sie fehlt (erstes Mal ohne Netz, alter Server), steht der deutsche Text da – es geht nie etwas verloren. */
+var TR={}; try{ TR=JSON.parse(ls("faz_tr")||"{}")||{}; }catch(e){ TR={}; }
+var trNeu={}, trGefragt={}, trLaeuft=false, trTimer=null, trMalen=null, trAend=false, trRunde=0;
+var TR_ALT=3*86400000, TR_MAX=2500, TR_LEN=600, TR_JE=60;
+function ro(s){
+  if(lang!=="ro"||s===null||s===undefined) return s;
+  var k=String(s); if(k.length>TR_LEN||!/[A-Za-zÄÖÜäöüß]{3}/.test(k)) return s;
+  var e=TR[k];
+  if(e){ if(Date.now()-e[1]>TR_ALT) trWunsch(k); return e[0]; } // alt: im Hintergrund auffrischen (das Büro kann Übersetzungen verbessern)
+  trWunsch(k); return s;
+}
+function trWunsch(k){
+  if(trGefragt[k]&&Date.now()-trGefragt[k]<120000) return; // eben gefragt: nicht bei jedem Neuzeichnen wieder
+  trNeu[k]=1; if(!trTimer) trTimer=setTimeout(trHolen,400);
+}
+function trSpeichern(){
+  var ks=Object.keys(TR);
+  if(ks.length>TR_MAX){ ks.sort(function(a,b){return TR[a][1]-TR[b][1]}); ks.slice(0,ks.length-TR_MAX).forEach(function(k){ delete TR[k]; }); }
+  ls("faz_tr",JSON.stringify(TR));
+}
+function trHolen(){
+  trTimer=null;
+  if(trLaeuft||!token||navigator.onLine===false||lang!=="ro") return;
+  var ks=Object.keys(trNeu).slice(0,TR_JE); if(!ks.length) return;
+  trLaeuft=true; var jetzt=Date.now(); ks.forEach(function(k){ delete trNeu[k]; trGefragt[k]=jetzt; });
+  send({action:"uebersetzen",token:token,texte:ks}).then(function(r){
+    trLaeuft=false;
+    if(!(r&&r.ok&&r.tr)) return; // alter Server oder Störung: der deutsche Text bleibt stehen, später neuer Versuch
+    ks.forEach(function(k){ var v=r.tr[k]; if(typeof v!=="string"||!v) return; if(!TR[k]||TR[k][0]!==v) trAend=true; TR[k]=[v,jetzt]; });
+    trSpeichern(); trRunde++;
+    var rest=Object.keys(trNeu).length;
+    if(trAend&&(trRunde===1||!rest)){ trAend=false; trZeigen(); } // nach dem ersten Paket und am Ende neu zeichnen, nicht nach jedem
+    if(rest){ if(!trTimer) trTimer=setTimeout(trHolen,150); } else trRunde=0;
+  }).catch(function(){ trLaeuft=false; });
+}
+/* Neu zeichnen erst, wenn niemand tippt (sonst ginge beim Schreiben die Tastatur zu). */
+function trZeigen(){
+  clearTimeout(trMalen);
+  var a=document.activeElement;
+  if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=="checkbox"){ trMalen=setTimeout(trZeigen,1500); return; }
+  renderPlan(); if(ls("faz_pane")==="std"&&typeof renderStd==="function") renderStd();
+}
+/* Gleich nach dem Laden des Plans alle Büro-Texte anfragen – nicht erst, wenn ein Schott aufgeklappt wird. */
+function trVorab(){
+  if(lang!=="ro"||!plan) return;
+  var tage=[plan.azi,plan.maine].concat(plan.woche||[]); Object.keys(tagDetail||{}).forEach(function(k){ tage.push(tagDetail[k]); });
+  tage.forEach(function(tag){ if(!tag||!tag.termine) return; tag.termine.forEach(function(ev){
+    ro(ev.baustelle||ev.titel); if(ev.hinweis) ro(ohnePreis(ev.hinweis));
+    (ev.projekte||[]).forEach(function(pr){ (pr.tickets||[]).forEach(function(tk){
+      if(tk.info&&tk.info.notiz) ro(ohnePreis(tk.info.notiz));
+      (tk.punkte||[]).forEach(function(p){ punktText(p.n); });
+    }); });
+  }); });
+}
+/* Checkpunkt für die Anzeige. Der Anfang („Info:“, „Petri:“ …) bleibt stehen, damit man sieht, von wem der Hinweis ist.
+   Was die Monteure selbst geschrieben haben (Problem, Material), wird nicht übersetzt. */
+function punktText(n){
+  n=ohnePreis(n); if(lang!=="ro"||!n) return n;
+  var m;
+  if((m=n.match(/^(\s*Info:\s*)Problem – ([\s\S]*)$/i))) return m[1]+"Problemă – "+m[2];
+  if(/^\s*Info:\s*Material – /i.test(n)) return n;
+  if((m=n.match(/^(\s*Info:\s*)Vom Monteur vor Ort angelegt (\([^)]*\)) – Kategorie im Büro\s*$/i))) return m[1]+"Creat de montator la fața locului "+m[2]+" – categoria o pune biroul";
+  if((m=n.match(/^(\s*(?:info|petri|pati|simo|florin|b(?:ü|ue)ro)\s*:\s*)([\s\S]+)$/i))) return m[1].replace(/b(?:ü|ue)ro/i,"Birou")+ro(m[2]);
+  return ro(n);
+}
 
 // Token aus Einrichtungslink übernehmen (?t=...)
 (function(){
@@ -206,10 +299,10 @@ function istFest(r){
   return false;
 }
 function fehlerText(r){
-  if(r&&r.error==="zahl") return t("eZahl")+(r.msg||"");
-  if(r&&r.error==="null") return t("eMassNull")+(r.msg||"");
-  if(istFest(r)) return t("eFest")+(r.msg||r.error||"")+"."+t("eFest2");
-  return t("eSrv")+(r&&(r.msg||r.error)?" ("+(r.msg||r.error)+")":"");
+  if(r&&r.error==="zahl") return t("eZahl")+fx(r.msg||"");
+  if(r&&r.error==="null") return t("eMassNull")+fx(r.msg||"");
+  if(istFest(r)) return t("eFest")+fx(r.msg||r.error||"")+"."+t("eFest2");
+  return t("eSrv")+(r&&(r.msg||r.error)?" ("+fx(r.msg||r.error)+")":"");
 }
 /* Dauerhafte Fehler bleiben am Ticket stehen, bis der Monteur sie wegtippt (die kurze Meldung oben verschwindet nach Sekunden). */
 var tkErr={}; try{ tkErr=JSON.parse(ls("faz_tkerr")||"{}")||{}; }catch(e){ tkErr={}; }
@@ -357,14 +450,14 @@ function fmtDay(key){var p=key.split("-");var d=new Date(Number(p[0]),Number(p[1
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function evNode(ev,withTickets){
   var d=el("div","ev");
-  var b=el("div","b",(ev.zeit?ev.zeit+" ":"")+(ev.baustelle||ev.titel));
+  var b=el("div","b",(ev.zeit?ev.zeit+" ":"")+ro(ev.baustelle||ev.titel));
   if(ev.vorbehalt) b.appendChild(el("span","res",t("pRes")));
   d.appendChild(b);
   var me=(plan.vorname||"").toLowerCase();
   var andere=(ev.leute||[]).filter(function(n){return n.toLowerCase().indexOf(me)<0});
   if(andere.length) d.appendChild(el("div","l",t("pWith")+andere.join(", ")));
   if(ev.ort) d.appendChild(el("div","l",ev.ort));
-  if(ev.hinweis) d.appendChild(el("div","h",ohnePreis(ev.hinweis)));
+  if(ev.hinweis) d.appendChild(el("div","h",ro(ohnePreis(ev.hinweis))));
   // Material-Erinnerung (Anja, 27.10.2026): nur Anzeige mit Datum, kein Haken
   if(ev.material&&ev.material.length){ var mb=el("div","miss"); mb.appendChild(el("div","","📦 "+t("tkMat")+(ev.materialDatum?fmtDay(ev.materialDatum):"")+":")); ev.material.forEach(function(x){ mb.appendChild(el("div","","• "+(lang==="de"?(x.de||x.ro):(x.ro||x.de)))); }); d.appendChild(mb); }
   if(withTickets){
@@ -418,7 +511,7 @@ function ordnerNode(pr){
   [["Offen",function(s){ return !zu(s); }],["Zu Schotten",zu]].forEach(function(g){
     var tks=list.filter(function(tk){ return g[1](tk._vorher||tk.status); });
     if(!tks.length) return;
-    var k1=pr.id+"|"+g[0], f1=fNode(g[0],tks.length,k1,1); box.appendChild(f1.head); if(!fAuf[k1]) return;
+    var k1=pr.id+"|"+g[0], f1=fNode(fx(g[0]),tks.length,k1,1); box.appendChild(f1.head); if(!fAuf[k1]) return;
     var bts={}; tks.forEach(function(tk){ var b=tkBT(tk); (bts[b]=bts[b]||[]).push(tk); });
     Object.keys(bts).sort().forEach(function(b){
       var k2=k1+"|"+b, f2=fNode(b,bts[b].length,k2,2); f1.body.appendChild(f2.head); if(!fAuf[k2]) return;
@@ -458,6 +551,7 @@ function renderPlan(){
   var st=(plan._offline?t("pOffline")+" · ":"")+t("pStand")+(plan.stand||"")+(tq.length?" · "+t("tkWarte")+tq.length:"");
   $("aziStand").textContent=st;$("saptStand").textContent=st;
   if(pv&&pv.on) pvRender();
+  trVorab(); // V36: fehlende rumänische Fassungen der Büro-Texte im Hintergrund holen
 }
 
 /* ===== Plan-Übersicht (Florin 23.11.2026) =====
@@ -585,7 +679,7 @@ function pvRender(){
   } else {
     K.className="pvk";
     var m=el("div","l",t("pvHint")); m.id="pvMsg"; K.appendChild(m);
-    var leg=el("div","pvl"); [["zu","Zu Schotten"],["ib","In Bearbeitung"],["of","Offen"],["ge","Geschottet"]].forEach(function(g){ var n=cur.tks.filter(function(x){return pvFarbe(tkEff(x))===g[0]}).length; if(!n) return; var s=el("span","pin "+g[0],String(n)); s.style.position="static"; s.style.transform="none"; leg.appendChild(s); leg.appendChild(el("span","",g[1])); }); K.appendChild(leg);
+    var leg=el("div","pvl"); [["zu","Zu Schotten"],["ib","In Bearbeitung"],["of","Offen"],["ge","Geschottet"]].forEach(function(g){ var n=cur.tks.filter(function(x){return pvFarbe(tkEff(x))===g[0]}).length; if(!n) return; var s=el("span","pin "+g[0],String(n)); s.style.position="static"; s.style.transform="none"; leg.appendChild(s); leg.appendChild(el("span","",fx(g[1]))); }); K.appendChild(leg);
     // V34: alle Schotts dieses Plans auch als Nummern zum Antippen – erreichbar, selbst wenn Punkte übereinander liegen
     K.appendChild(el("div","l",t("pvListe")));
     var cl=el("div","pvchips");
@@ -694,7 +788,7 @@ function tqFlush(){
       else { // V34: abgelehntes FERTIG bleibt am Schott stehen (die kurze Meldung sieht der Monteur oft nicht mehr)
         if(r.ticket) tkUpdate(item.tk,r.ticket);
         if(item.p.was==="status"&&item.p.status==="fertig") matDa[item.tk]=true; // Material ging vor FERTIG schon raus → beim nächsten GATA nur FERTIG (kein doppeltes Material)
-        var ft=t("tkFertig")+" – "+t("tkFehlt")+" "+(r.fehlt||[]).join(", "); tkErrSet(item.tk,ft); show("err",ft); renderPlan(); }
+        var ft=t("tkFertig")+" – "+t("tkFehlt")+" "+(r.fehlt||[]).map(fx).join(", "); tkErrSet(item.tk,ft); show("err",ft); renderPlan(); }
       if(r.ok&&!tq.length) show("ok",t("saved")); // alles aus der Warteliste ist beim Server
       return tqFlush();
     }
@@ -786,7 +880,7 @@ function tkSend(pr, tk, payload, btn){
     tkBusy[tk.id]=false; if(btn) btn.disabled=false; setTimeout(tqFlush,0); // Wartendes danach der Reihe nach senden
     if(r&&r.ok&&r.ticket){ tkUpdate(tk.id, r.ticket); show("ok",t("saved")); }
     else if(r&&r.ok){ show("ok",t("saved")); if(plan){ plan._t=0; loadPlan(); } } // V34: ohne neuen Stand vom Server → Plan nachladen
-    else if(r&&r.error==="unvollstaendig"){ if(r.ticket) tkUpdate(tk.id,r.ticket); show("err",t("tkFehlt")+" "+(r.fehlt||[]).join(", ")); }
+    else if(r&&r.error==="unvollstaendig"){ if(r.ticket) tkUpdate(tk.id,r.ticket); show("err",t("tkFehlt")+" "+(r.fehlt||[]).map(fx).join(", ")); }
     else if(r&&r.error==="busy"){ return tqPush(pr,tk,payload).then(function(){return null}); }
     else if(r&&r.error==="token"){ show("err",t("invalid")); }
     else if(istFest(r)){ tkErrSet(tk.id,fehlerText(r)); show("err",fehlerText(r)); renderPlan(); } // V34: klar sagen, was nicht gespeichert wurde
@@ -838,8 +932,8 @@ function zahlLesen(roh){
   return {n:parseFloat(z), e:(m[2]||"").toLowerCase(), dez:z.indexOf(".")>=0};
 }
 function feldPruefen(f,roh){
-  var n=f.name, v=String(roh).trim(), z;
-  if(/\(mm\)/i.test(n)){
+  var n0=f.name, n=fx(f.name), v=String(roh).trim(), z; // V36: geprüft wird am deutschen Feldnamen (n0), gezeigt wird der rumänische (n)
+  if(/\(mm\)/i.test(n0)){
     z=zahlLesen(v); if(!z) return {fehler:t("eMassZahl")+n};
     // Einheit umrechnen; ohne Einheit mit Komma unter 10 = Meter (so rechnet auch der Server seit 03.11.: 0,15 → 150)
     var mm=z.e==="cm"?z.n*10:(z.e==="m"?z.n*1000:((z.dez&&z.n<10&&!z.e)?z.n*1000:z.n));
@@ -850,7 +944,7 @@ function feldPruefen(f,roh){
     if(mm>3000) return {frage:n+": "+w+t("fMassGross"), wert:w};
     return {wert:w};
   }
-  if(/montageh/i.test(n)){
+  if(/montageh/i.test(n0)){
     z=zahlLesen(v); if(!z) return {fehler:t("eHoeheZahl")+n};
     var me=z.e==="cm"?z.n/100:(z.e==="mm"?z.n/1000:z.n); me=Math.round(me*100)/100;
     var wm=String(me).replace(".",",");
@@ -877,16 +971,16 @@ function tkNode(pr, tk){
   // Zugeklappt: nur Nummer und Name, Tippen klappt auf (28.10.2026)
   tn.style.cursor="pointer"; tn.appendChild(el("span","tm"," "+(tkAuf[tk.id]?"▲":"▼")));
   tn.onclick=function(){ tkAuf[tk.id]=!tkAuf[tk.id]; renderPlan(); };
-  if(!tkAuf[tk.id]){ if(tk.status) k.appendChild(el("div","tm",tk.status==="Geschottet"?"✓ "+t("tkDone"):tk.status)); return k; }
+  if(!tkAuf[tk.id]){ if(tk.status) k.appendChild(el("div","tm",tk.status==="Geschottet"?"✓ "+t("tkDone"):fx(tk.status))); return k; }
   var info=tk.info||{};
-  var meta=[tk.eb?t("pLevel")+tk.eb:"", info.raum?t("pRoom")+info.raum:"", info.einbau, info.masse?info.masse+" mm":"", info.hoehe?info.hoehe+" m":"", info.art, tk.status].filter(Boolean).join(" · ");
+  var meta=[tk.eb?t("pLevel")+tk.eb:"", info.raum?t("pRoom")+info.raum:"", fx(info.einbau), info.masse?info.masse+" mm":"", info.hoehe?info.hoehe+" m":"", fx(info.art), fx(tk.status)].filter(Boolean).join(" · ");
   if(meta) k.appendChild(el("div","tm",meta));
-  if(info.notiz) k.appendChild(el("div","h","ℹ "+ohnePreis(info.notiz)));
+  if(info.notiz) k.appendChild(el("div","h","ℹ "+ro(ohnePreis(info.notiz))));
   if(info.bsk) k.appendChild(el("div","h","BSK: "+info.bsk));
   var done=tk.status==="Geschottet";
   // V34: Nach PROBLEM steht das Schott auf „zu Klären/Offen“ (oder das Büro hat es weitergestellt): nur noch die Meldung zeigen.
   // Vorher blieben alle Schritte samt GATA tippbar, bis der Plan neu geladen war – FERTIG hätte das gemeldete Problem überschrieben.
-  if(tk.status&&["Offen","Zu Schotten","In Bearbeitung","Geschottet"].indexOf(tk.status)<0){ k.appendChild(el("div","miss",t("tkProblemDone")+" ("+tk.status+")")); return k; }
+  if(tk.status&&["Offen","Zu Schotten","In Bearbeitung","Geschottet"].indexOf(tk.status)<0){ k.appendChild(el("div","miss",t("tkProblemDone")+" ("+fx(tk.status)+")")); return k; }
   // Schritt 1: hinfinden
   var s1=el("div","step"); s1.appendChild(el("div","sh","1 · "+t("tkS1")));
   if(tk.plan===false) s1.appendChild(el("div","miss",t("tkKeinPin")));
@@ -938,7 +1032,7 @@ function tkNode(pr, tk){
       }
       delete nichtAuf[nk];
       tkSend(pr,tk,{was:"haken",punkt:p.id,wert:cb.checked}); };
-    row.appendChild(cb); row.appendChild(el("span","",ohnePreis(p.n))); s3.appendChild(row);
+    row.appendChild(cb); row.appendChild(el("span","",punktText(p.n))); s3.appendChild(row);
     if(nicht){ // als „nicht gemacht“ gemeldet: Grund zeigen, zurücknehmen möglich (Haken setzen geht auch)
       var nz=el("div","nichtz","✗ "+t("tkNicht")+(p.g?": "+p.g:"")+" ");
       var nu=el("button","linkbtn",t("tkNichtWeg")); nu.onclick=function(){ tkSend(pr,tk,{was:"haken",punkt:p.id,wert:false},nu); };
@@ -971,14 +1065,14 @@ function tkNode(pr, tk){
 if(offenF.some(function(f){return /breite|höhe|hoehe/i.test(f.name)})) s4.appendChild(el("div","l",lang==="de"?"Rund: Durchmesser bei Breite und Höhe eintragen (z. B. 200 × 200).":"Rotund: diametrul la lățime și la înălțime (ex. 200 × 200)."));
   offenF.forEach(function(f){
     var row=el("div","fld");
-    row.appendChild(el("div","fl",f.name+(f.pflicht?" *":""))); if(f.pflicht && fVers[tk.id]) row.className="fld rot";
+    row.appendChild(el("div","fl",fx(f.name)+(f.pflicht?" *":""))); if(f.pflicht && fVers[tk.id]) row.className="fld rot";
     if(f.typ==="wahl"){
       var sel=document.createElement("select"); var o0=document.createElement("option"); o0.value=""; o0.textContent=t("tkWaehlen"); sel.appendChild(o0);
-      f.werte.forEach(function(w){ var o=document.createElement("option"); o.value=w.id; o.textContent=w.t; sel.appendChild(o); });
+      f.werte.forEach(function(w){ var o=document.createElement("option"); o.value=w.id; o.textContent=fx(w.t); sel.appendChild(o); });
       var sk=tk.id+"|"+f.id; if(fEing[sk]) sel.value=fEing[sk]; sel.onchange=function(){fEing[sk]=sel.value}; inputs.push({f:f,el:sel,wahl:true});
       row.appendChild(sel);
     } else {
-      var wrap=el("div","fi"); var inp=document.createElement("input"); inp.type="text"; if(f.typ==="zahl"||/mm|\(m\)/.test(f.name)) inp.inputMode="decimal"; inp.placeholder=f.name; var fk=tk.id+"|"+f.id; inp.value=fEing[fk]||""; inp.oninput=function(){fEing[fk]=inp.value}; // Text statt number: Komma wird sonst geleert (03.11.2026)
+      var wrap=el("div","fi"); var inp=document.createElement("input"); inp.type="text"; if(f.typ==="zahl"||/mm|\(m\)/.test(f.name)) inp.inputMode="decimal"; inp.placeholder=fx(f.name); var fk=tk.id+"|"+f.id; inp.value=fEing[fk]||""; inp.oninput=function(){fEing[fk]=inp.value}; // Text statt number: Komma wird sonst geleert (03.11.2026)
       inputs.push({f:f,el:inp});
       wrap.appendChild(inp); row.appendChild(wrap);
     }
@@ -1015,7 +1109,7 @@ if(offenF.some(function(f){return /breite|höhe|hoehe/i.test(f.name)})) s4.appen
     k.appendChild(sN); return k;
   }
   var s6=el("div","step"); s6.appendChild(el("div","sh","6 · "+t("tkS6")));
-  if(tk.fehlt&&tk.fehlt.length) s6.appendChild(el("div","miss",t("tkFehlt")+" "+tk.fehlt.join(", ")));
+  if(tk.fehlt&&tk.fehlt.length) s6.appendChild(el("div","miss",t("tkFehlt")+" "+tk.fehlt.map(fx).join(", ")));
   var row6=el("div","row6");
   var bf=el("button","fin",t("tkFertig")); bf.disabled=!tk.fertigMoeglich;
   bf.onclick=function(){ ask(t("tkFertigFrage")).then(function(y){ if(!y) return;
@@ -1228,7 +1322,7 @@ u.liste.forEach(function(x){
 var r=el("div","skw kopf"); r.style.fontWeight="400";
 r.appendChild(el("span","",urlFd(x.von)+(x.bis!==x.von?" – "+urlFd(x.bis):"")+" · "+x.tage+tu("at")));
 var s=el("span",x.status==="genehmigt"?"plus":(x.status==="abgelehnt"?"minus":""),tu(x.status)); s.style.fontWeight="700"; r.appendChild(s); c.appendChild(r);
-if(x.info&&(x.status==="genehmigt"||x.status==="abgelehnt")) c.appendChild(el("div","sub",x.info));
+if(x.info&&(x.status==="genehmigt"||x.status==="abgelehnt")) c.appendChild(el("div","sub",ro(x.info)));
 if(x.status==="neu"||x.status==="gemeldet"){ var w=el("button","linkbtn",tu("weg")); w.disabled=urlBusy; w.onclick=function(){ urlWeg(x.id) }; c.appendChild(w) }
 });
 }
