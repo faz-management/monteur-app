@@ -3,7 +3,7 @@
    ENDPOINT: Web-App-URL des Google-Apps-Script (endet auf /exec).
    Wird die Seite direkt aus Apps Script ausgeliefert, wird der Wert automatisch gesetzt. */
 /* V28 (18.11.2026): Oberfläche liegt auf GitHub Pages (offlinefähig), Server bleibt Apps Script. */
-var APP_VERSION = "36";
+var APP_VERSION = "37";
 /* V36 (02.12.2026, Florin: „Das muss alles in Rumänisch geschrieben werden für die Monteure“; freie Texte brauchen Server V41):
    - Bisher waren nur die festen Texte der App rumänisch. Was aus Fieldwire und dem Kalender kommt, stand deutsch da: Status, Feldnamen,
      Auswahlwerte, „Es fehlt“-Liste, Termin-Titel, Termin-Notiz (Anlass: „Petri 02.12.2026: ab heute auch in T1 Modul A …“ bei Victor), Notiz, Checkpunkte.
@@ -562,7 +562,7 @@ function pvPlaene(pr){
   var out=[], pl=(pr&&pr.plaene)||{};
   Object.keys(pl).forEach(function(id){
     var tks=(pr.tickets||[]).filter(function(x){return x.fpid===id});
-    if(tks.length&&pl[id].u&&pl[id].w&&pl[id].h) out.push({id:id,n:pl[id].n||"Plan",u:pl[id].u,a:pl[id].a||"",w:pl[id].w,h:pl[id].h,tks:tks,eb:tks[0].ebNr||0}); // a = kleines Bild (ab Server V36)
+    if(tks.length&&pl[id].u&&pl[id].w&&pl[id].h) out.push({id:id,n:pl[id].n||"Plan",u:pl[id].u,a:pl[id].a||"",w:pl[id].w,h:pl[id].h,ts:pl[id].ts||0,ow:pl[id].ow||0,oh:pl[id].oh||0,tks:tks,eb:tks[0].ebNr||0}); // a = kleines Bild (ab Server V36); ts/ow/oh = Kacheln (ab Server V42)
   });
   out.sort(function(a,b){ return (a.eb-b.eb)||a.n.localeCompare(b.n); });
   return out;
@@ -608,6 +608,44 @@ function pvAufPunkte(cur){
   pv.z=z; c.style.width=(z*100)+"%";
   sc.scrollLeft=((x0+x1)/2)*c.offsetWidth-W/2; sc.scrollTop=((y0+y1)/2)*c.offsetHeight-H/2;
 }
+/* V37 (05.12.2026, Florin: „Raumnummern im Plan der App unscharf“): scharfer Plan aus den Kacheln von Fieldwire.
+   Fieldwire legt jeden Plan in voller Schärfe in Stücken ab: <Bildadresse ohne Endung>_V1_0_<Spalte>_<Zeile>.jpeg, jedes Stück ts x ts Punkte,
+   der ganze Plan ow x oh Punkte (Randstücke sind aufgefüllt, nicht kleiner). Am 05.12.2026 an 11 Plänen aus 6 Projekten nachgeprüft, ohne Anmeldung abrufbar.
+   Geladen wird nur, was gerade zu sehen ist, und erst, wenn das Grundbild für den Zoom nicht mehr reicht. Damit das Handy nicht voll läuft,
+   höchstens so viele Stücke gleichzeitig, wie in PV_KACHEL_MB passen; sind mehr zu sehen, bleibt es beim Grundbild (weiter hineinzoomen).
+   Rückgabe true = die Kacheln kümmern sich (oder das Grundbild reicht noch), false = keine Kacheln möglich → bisheriger Weg (großes Einzelbild). */
+var PV_KACHEL_MB=96;
+function pvKacheln(cur,key,grundBreite){
+  var sc=$("pvS"), c=$("pvC"), kl=$("pvKl");
+  if(!sc||!c||!kl||pv.key!==key||!(cur.ts>0)||!(cur.ow>0)||!(cur.oh>0)) return false;
+  var W=c.offsetWidth, H=c.offsetHeight; if(!W||!H) return false;
+  var dpr=Math.min(window.devicePixelRatio||1,3);
+  if(W*dpr<=(grundBreite||cur.w||2048)*1.15) return true; // Grundbild ist für diesen Zoom scharf genug
+  if(navigator.onLine===false&&!pv.kOffline) return false;
+  var ts=cur.ts, sp=Math.ceil(cur.ow/ts), ze=Math.ceil(cur.oh/ts), sx=W/cur.ow, sy=H/cur.oh;
+  var c0=Math.max(0,Math.floor(sc.scrollLeft/sx/ts)), c1=Math.min(sp-1,Math.floor((Math.min(W,sc.scrollLeft+sc.clientWidth)-1)/sx/ts));
+  var r0=Math.max(0,Math.floor(sc.scrollTop/sy/ts)), r1=Math.min(ze-1,Math.floor((Math.min(H,sc.scrollTop+sc.clientHeight)-1)/sy/ts));
+  if(c1<c0||r1<r0) return true;
+  var max=Math.max(6,Math.min(60,Math.floor(PV_KACHEL_MB*1e6/(ts*ts*4)))), n=(c1-c0+1)*(r1-r0+1);
+  pv.kInfo={sp:sp,ze:ze,sicht:n,max:max,da:kl.childNodes.length};
+  if(n>max) return false; // noch zu viele Stücke im Bild: erst das große Einzelbild, die Kacheln kommen beim weiteren Hineinzoomen
+  var basis=String(cur.u).replace(/\.[A-Za-z0-9]+(\?.*)?$/,""), da={}, jetzt=Date.now(), i, k;
+  for(i=kl.childNodes.length-1;i>=0;i--){ k=kl.childNodes[i]; da[k.getAttribute("data-k")]=k; }
+  // Platz schaffen: was nicht mehr im Bild ist, zuerst weg, sobald es zu viele würden
+  var neu=[]; for(var r=r0;r<=r1;r++) for(var cc=c0;cc<=c1;cc++){ var id=cc+"_"+r; if(!da[id]&&!(pv.kFehl[id]&&jetzt-pv.kFehl[id]<15000)) neu.push([cc,r,id]); }
+  var zuviel=kl.childNodes.length+neu.length-max;
+  if(zuviel>0) Object.keys(da).forEach(function(id2){ if(zuviel<=0) return; var p=id2.split("_"); if(+p[0]<c0||+p[0]>c1||+p[1]<r0||+p[1]>r1){ kl.removeChild(da[id2]); zuviel--; } });
+  neu.forEach(function(x){
+    var im=document.createElement("img"); im.alt=""; im.setAttribute("data-k",x[2]);
+    im.style.cssText="position:absolute;display:block;visibility:hidden;left:"+(x[0]*ts/cur.ow*100)+"%;top:"+(x[1]*ts/cur.oh*100)+"%;width:"+(ts/cur.ow*100)+"%;height:"+(ts/cur.oh*100)+"%";
+    im.onload=function(){ im.style.visibility="visible"; };
+    im.onerror=function(){ if(pv.key===key) pv.kFehl[x[2]]=Date.now(); if(im.parentNode) im.parentNode.removeChild(im); }; // fehlt ein Stück, bleibt dort das Grundbild
+    im.src=basis+"_V1_0_"+x[0]+"_"+x[1]+".jpeg";
+    kl.appendChild(im);
+  });
+  pv.kInfo.da=kl.childNodes.length;
+  return true;
+}
 function pvRender(){
   var box=$("pv"); if(!box) return;
   var pr=pvProj(); if(!pr){ pvClose(); return; }
@@ -646,12 +684,19 @@ function pvRender(){
     };
     // Beim Hineinzoomen das scharfe Bild nachladen (nur wenn es ein anderes und nicht riesig ist)
     pv.scharf=function(){
+      // V37: zuerst die scharfen Kacheln. Nur wenn es keine gibt oder noch zu viele auf einmal zu sehen wären, das große Einzelbild wie bisher.
+      if(pv.bild==="ok"&&pvKacheln(cur,key,img.naturalWidth||0)) return;
       if(gross||pv.bild!=="ok"||pv.z<3||cur.w*cur.h>40e6||navigator.onLine===false) return;
       gross=true; var g=new Image(); g.onload=function(){ if(pv.on&&pv.key===key) img.src=cur.u; };
       g.onerror=function(){ setTimeout(function(){ gross=false; },15000); }; // scharfes Bild kam nicht: beim nächsten Zoomen (frühestens nach 15 s) noch einmal versuchen
       g.src=cur.u;
     };
-    c.appendChild(img); var pins=el("div",""); pins.id="pvP"; c.appendChild(pins); sc.appendChild(c); box.appendChild(sc);
+    c.appendChild(img);
+    // V37: Ebene für die scharfen Kacheln, zwischen Grundbild und Punkten
+    var kl=el("div",""); kl.id="pvKl"; kl.style.cssText="position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;pointer-events:none"; c.appendChild(kl);
+    pv.kFehl={}; pv.kInfo=null;
+    var pins=el("div",""); pins.id="pvP"; c.appendChild(pins); sc.appendChild(c); box.appendChild(sc);
+    var skT=0; sc.addEventListener("scroll",function(){ if(skT) return; skT=setTimeout(function(){ skT=0; if(pv.on&&pv.key===key&&pv.scharf) pv.scharf(); },150); },{passive:true});
     laden();
     // Zwei-Finger-Zoom
     var d0=0,z0=1;
