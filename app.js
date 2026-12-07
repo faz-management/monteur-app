@@ -3,7 +3,7 @@
    ENDPOINT: Web-App-URL des Google-Apps-Script (endet auf /exec).
    Wird die Seite direkt aus Apps Script ausgeliefert, wird der Wert automatisch gesetzt. */
 /* V28 (18.11.2026): Oberfläche liegt auf GitHub Pages (offlinefähig), Server bleibt Apps Script. */
-var APP_VERSION = "37";
+var APP_VERSION = "38";
 /* V36 (02.12.2026, Florin: „Das muss alles in Rumänisch geschrieben werden für die Monteure“; freie Texte brauchen Server V41):
    - Bisher waren nur die festen Texte der App rumänisch. Was aus Fieldwire und dem Kalender kommt, stand deutsch da: Status, Feldnamen,
      Auswahlwerte, „Es fehlt“-Liste, Termin-Titel, Termin-Notiz (Anlass: „Petri 02.12.2026: ab heute auch in T1 Modul A …“ bei Victor), Notiz, Checkpunkte.
@@ -551,6 +551,7 @@ function renderPlan(){
   var st=(plan._offline?t("pOffline")+" · ":"")+t("pStand")+(plan.stand||"")+(tq.length?" · "+t("tkWarte")+tq.length:"");
   $("aziStand").textContent=st;$("saptStand").textContent=st;
   if(pv&&pv.on) pvRender();
+  pkZeig(); pkAuto(); // V38: Stand „Für heute laden“
   trVorab(); // V36: fehlende rumänische Fassungen der Büro-Texte im Hintergrund holen
 }
 
@@ -621,7 +622,8 @@ function pvKacheln(cur,key,grundBreite){
   var W=c.offsetWidth, H=c.offsetHeight; if(!W||!H) return false;
   var dpr=Math.min(window.devicePixelRatio||1,3);
   if(W*dpr<=(grundBreite||cur.w||2048)*1.15) return true; // Grundbild ist für diesen Zoom scharf genug
-  if(navigator.onLine===false&&!pv.kOffline) return false;
+  var sid=pkSid(cur.u), lokal=!!pk.meta[sid]; // V38: morgens geladene Kacheln liegen im Handy und gehen auch ohne Netz
+  if(navigator.onLine===false&&!pv.kOffline&&!lokal) return false;
   var ts=cur.ts, sp=Math.ceil(cur.ow/ts), ze=Math.ceil(cur.oh/ts), sx=W/cur.ow, sy=H/cur.oh;
   var c0=Math.max(0,Math.floor(sc.scrollLeft/sx/ts)), c1=Math.min(sp-1,Math.floor((Math.min(W,sc.scrollLeft+sc.clientWidth)-1)/sx/ts));
   var r0=Math.max(0,Math.floor(sc.scrollTop/sy/ts)), r1=Math.min(ze-1,Math.floor((Math.min(H,sc.scrollTop+sc.clientHeight)-1)/sy/ts));
@@ -638,10 +640,14 @@ function pvKacheln(cur,key,grundBreite){
   neu.forEach(function(x){
     var im=document.createElement("img"); im.alt=""; im.setAttribute("data-k",x[2]);
     im.style.cssText="position:absolute;display:block;visibility:hidden;left:"+(x[0]*ts/cur.ow*100)+"%;top:"+(x[1]*ts/cur.oh*100)+"%;width:"+(ts/cur.ow*100)+"%;height:"+(ts/cur.oh*100)+"%";
-    im.onload=function(){ im.style.visibility="visible"; };
-    im.onerror=function(){ if(pv.key===key) pv.kFehl[x[2]]=Date.now(); if(im.parentNode) im.parentNode.removeChild(im); }; // fehlt ein Stück, bleibt dort das Grundbild
-    im.src=basis+"_V1_0_"+x[0]+"_"+x[1]+".jpeg";
+    var frei=function(){ if(im._u){ try{ URL.revokeObjectURL(im._u); }catch(e){} im._u=null; } };
+    im.onload=function(){ im.style.visibility="visible"; frei(); };
+    im.onerror=function(){ frei(); if(pv.key===key) pv.kFehl[x[2]]=Date.now(); if(im.parentNode) im.parentNode.removeChild(im); }; // fehlt ein Stück, bleibt dort das Grundbild
+    var netz=basis+"_V1_0_"+x[0]+"_"+x[1]+".jpeg";
     kl.appendChild(im);
+    // V38: zuerst aus dem Handy (Für heute laden), nur wenn das Stück dort fehlt, aus dem Netz
+    if(lokal) pkKachel(sid,x[2]).then(function(bl){ if(!im.parentNode) return; if(bl){ im._u=URL.createObjectURL(bl); im.src=im._u; } else im.src=netz; });
+    else im.src=netz;
   });
   pv.kInfo.da=kl.childNodes.length;
   return true;
@@ -671,7 +677,10 @@ function pvRender(){
     var img=document.createElement("img"); img.alt=""; img.style.height="100%";
     // Erst das kleine Bild (höchstens 2048 px, schnell auch bei schwachem Netz), sonst das große; „Nochmal laden“ statt Sackgasse.
     var quellen=[]; if(cur.a) quellen.push(cur.a); if(quellen.indexOf(cur.u)<0) quellen.push(cur.u);
-    var qi=0, gross=quellen.length<2, zurueck=false;
+    // V38: das morgens geladene Grundbild aus dem Handy kommt zuerst (geht ohne Netz); die Adressen aus dem Netz bleiben als Ersatz dahinter
+    if(pv.gUrl){ try{ URL.revokeObjectURL(pv.gUrl); }catch(e){} pv.gUrl=""; }
+    var gm=pk.meta[pkSid(cur.u)]; if(gm&&gm.g){ try{ pv.gUrl=URL.createObjectURL(gm.g); quellen.unshift(pv.gUrl); }catch(e){} }
+    var qi=0, gross=(quellen.length-(pv.gUrl?1:0))<2, zurueck=false; // V38: das Bild aus dem Handy zählt hier nicht mit
     var laden=function(){ pv.bild="lade"; st.className="pvst on"; st.textContent=t("pvLade"); img.src=quellen[qi]; };
     // Jeder Handler prüft pv.key===key: Nach einem Planwechsel darf das alte Bild den Zustand des neuen Plans nicht mehr ändern.
     img.onload=function(){ if(pv.key!==key) return; pv.bild="ok"; st.className="pvst"; st.textContent=""; if(pv.scharf) pv.scharf(); }; // ist schon hineingezoomt (Start auf den Punkten): scharfes Bild gleich nachholen
@@ -759,6 +768,150 @@ function loadPlan(frisch){
   }).catch(function(){planBusy=false;if(plan){plan._offline=true;renderPlan()}else{$("aziBox").textContent=t("pOffline");$("saptBox").textContent=t("pOffline")}});
 }
 $("aziReload").onclick=function(){if(plan)plan._t=0;loadPlan(true)};
+
+/* ===== V38 (07.12.2026): „Für heute laden“ – Pläne morgens im Büro holen, tagsüber ohne Netz =====
+   Florin 05.12.2026: „Die Jungs können jeden Morgen im Büro ihre App aktualisieren, so dass sie dann alle notwendigen Dateien hochgeladen bekommen.“
+   Für jedes Projekt von heute holt die App je Plan das Paket vom Server (Aktion „paket“, ab Server V43): Grundbild und alle scharfen Kacheln.
+   Abgelegt wird im Handy in einer eigenen Datenbank (faz_pk; die Warteliste faz_tq bleibt unberührt). Die Plan-Übersicht nimmt die abgelegten Bilder
+   zuerst, das Netz nur, wenn etwas fehlt. Die Fotos der Schotts werden nur angefordert, damit der Browser sie sich merkt (lesen und ablegen darf die App
+   sie nicht) – das ist ohne Gewähr und wird deshalb getrennt gezählt. Die Schotts selbst (Haken, Felder) liegen wie bisher im gespeicherten Plan. */
+T.ro.pkBtn="⬇ Încarcă pentru azi (în birou, cu WLAN)"; T.de.pkBtn="⬇ Für heute laden (im Büro, mit WLAN)";
+T.ro.pkLade="Se încarcă… "; T.de.pkLade="Lädt … ";
+T.ro.pkOk="✓ Gata pentru azi – planurile merg și fără internet"; T.de.pkOk="✓ Startklar für heute – die Pläne gehen auch ohne Internet";
+T.ro.pkFehlt="Lipsește: "; T.de.pkFehlt="Es fehlt: ";
+T.ro.pkPlan="Planuri "; T.de.pkPlan="Pläne ";
+T.ro.pkFoto="Poze "; T.de.pkFoto="Fotos ";
+T.ro.pkErr="Nu s-a putut încărca tot. Încearcă din nou cu internet bun."; T.de.pkErr="Nicht alles geladen. Bitte mit gutem Internet noch einmal.";
+T.ro.pkNet="Fără internet – încarcă dimineața în birou."; T.de.pkNet="Kein Internet – bitte morgens im Büro laden.";
+T.ro.pkAlt="Serverul nu știe încă asta. Spune la birou."; T.de.pkAlt="Der Server kann das noch nicht. Bitte im Büro melden.";
+var pk={meta:{},busy:false,lauf:"",fehler:"",foto:null,da:false};
+try{ pk.foto=JSON.parse(localStorage.getItem("faz_pkf")||"null"); }catch(e){ pk.foto=null; }
+function pkKurz(u){ var h=5381,s=String(u); for(var i=0;i<s.length;i++) h=((h*33)^s.charCodeAt(i))>>>0; return h.toString(36)+"."+s.length; } // kurze Kennung einer Foto-Adresse (die Adresse selbst wird nicht abgelegt)
+function pkSid(u){ return String(u||"").replace(/\.[A-Za-z0-9]+(\?.*)?$/,"").split("/").slice(-2).join("/"); }
+function pkDb(){ if(pkDb._p) return pkDb._p; pkDb._p=new Promise(function(res,rej){ try{ var r=indexedDB.open("faz_pk",1);
+  r.onupgradeneeded=function(){ var d=r.result; if(!d.objectStoreNames.contains("m")) d.createObjectStore("m",{keyPath:"sid"}); if(!d.objectStoreNames.contains("k")) d.createObjectStore("k"); };
+  r.onsuccess=function(){res(r.result)}; r.onerror=function(){pkDb._p=null;rej(r.error)}; }catch(e){pkDb._p=null;rej(e)} }); return pkDb._p; }
+function pkMetaLaden(){ return pkDb().then(function(db){ return new Promise(function(res){ var rq=db.transaction("m").objectStore("m").getAll();
+  rq.onsuccess=function(){ pk.meta={}; (rq.result||[]).forEach(function(m){ pk.meta[m.sid]=m; }); pk.da=true; res(); }; rq.onerror=function(){ pk.da=true; res(); }; }); }).catch(function(){ pk.da=true; }); }
+function pkKachel(sid,id){ return pkDb().then(function(db){ return new Promise(function(res){ var rq=db.transaction("k").objectStore("k").get(sid+"|"+id);
+  rq.onsuccess=function(){ res(rq.result||null); }; rq.onerror=function(){ res(null); }; }); }).catch(function(){ return null; }); }
+function pkBlob(b64,typ){ var bin=atob(b64), n=bin.length, a=new Uint8Array(n); for(var i=0;i<n;i++) a[i]=bin.charCodeAt(i); return new Blob([a],{type:typ||"image/jpeg"}); }
+function pkSchreiben(meta,kacheln){ return pkDb().then(function(db){ return new Promise(function(res,rej){
+  var tx=db.transaction(["m","k"],"readwrite"), ks=tx.objectStore("k");
+  Object.keys(kacheln||{}).forEach(function(id){ ks.put(kacheln[id],meta.sid+"|"+id); });
+  tx.objectStore("m").put(meta);
+  tx.oncomplete=function(){ res(true); }; tx.onerror=tx.onabort=function(){ rej(tx.error||new Error("idb")); }; }); }); }
+function pkWeg(sid){ return pkDb().then(function(db){ return new Promise(function(res){
+  var tx=db.transaction(["m","k"],"readwrite"); tx.objectStore("m").delete(sid);
+  try{ tx.objectStore("k").delete(IDBKeyRange.bound(sid+"|",sid+"|￿")); }catch(e){}
+  tx.oncomplete=tx.onerror=tx.onabort=function(){ delete pk.meta[sid]; res(); }; }); }).catch(function(){}); }
+/* Was heute gebraucht wird: je Plan der Projekte von heute ein Eintrag (ein Plan nur einmal, auch wenn er in zwei Terminen steht). */
+function pkSoll(tag){
+  var out=[], seen={};
+  if(!tag||!tag.termine) return out;
+  tag.termine.forEach(function(ev){ (ev.projekte||[]).forEach(function(pr){ pvPlaene(pr).forEach(function(f){ var sid=pkSid(f.u); if(seen[sid]) return; seen[sid]=1; out.push({pr:pr,f:f,sid:sid}); }); }); });
+  return out;
+}
+function pkVoll(sid){ var m=pk.meta[sid]; return !!(m&&m.voll); }
+function pkFotoListe(tag){
+  var out=[], seen={};
+  if(!tag||!tag.termine) return out;
+  tag.termine.forEach(function(ev){ (ev.projekte||[]).forEach(function(pr){ (pr.tickets||[]).forEach(function(tk){ (tk.bilder||[]).forEach(function(b){ if(b&&b.u&&!b._p&&!seen[b.u]){ seen[b.u]=1; out.push(b.u); } }); }); }); });
+  return out;
+}
+function pkHeute(){ return (plan&&plan.azi&&plan.azi.datum===dayKey(Date.now()))?plan.azi:null; }
+function pkStand(){
+  var tag=pkHeute(), soll=pkSoll(tag), voll=soll.filter(function(x){ return pkVoll(x.sid); }).length, bytes=0;
+  soll.forEach(function(x){ var m=pk.meta[x.sid]; if(m) bytes+=(m.bytes||0); });
+  var fl=pkFotoListe(tag), fOk=0;
+  if(pk.foto&&tag&&pk.foto.tag===tag.datum&&pk.foto.ok){ fl.forEach(function(u){ if(pk.foto.ok[pkKurz(u)]) fOk++; }); }
+  return {plaene:soll.length,voll:voll,fotos:fl.length,fotoOk:fOk,bytes:bytes,klar:soll.length>0&&voll===soll.length};
+}
+function pkZeig(){
+  var b=$("pkBox"); if(!b) return;
+  b.innerHTML="";
+  var s=pkStand();
+  if(!s.plaene&&!s.fotos){ b.style.display="none"; return; }
+  b.style.display="";
+  var z=el("div",s.klar?"pkz ok":"pkz", s.klar?t("pkOk"):(pk.busy?t("pkLade")+pk.lauf:""));
+  if(s.klar||pk.busy) b.appendChild(z);
+  var mb=s.bytes?(" · "+(Math.round(s.bytes/104857.6)/10).toString().replace(".",",")+" MB"):"";
+  b.appendChild(el("div","pks",t("pkPlan")+s.voll+"/"+s.plaene+(s.fotos?" · "+t("pkFoto")+s.fotoOk+"/"+s.fotos:"")+mb));
+  if(pk.fehler&&!pk.busy) b.appendChild(el("div","miss",pk.fehler));
+  if(!pk.busy&&(!s.klar||s.fotoOk<s.fotos)){ var k=el("button","planbtn",t("pkBtn")); k.onclick=function(){ pkLaden(false); }; b.appendChild(k); }
+}
+function pkEinPlan(x){
+  var meta={sid:x.sid,pr:x.pr.id,fp:x.f.id,n:0,da:0,bytes:0,t:Date.now(),voll:false,g:null};
+  function teil(ab){
+    return send({action:"paket",token:token,projekt:x.pr.id,plan:x.f.id,ab:ab}).then(function(r){
+      if(!r||!r.ok) throw r||{error:"leer"};
+      meta.sid=r.sid||meta.sid; meta.n=r.n||0; meta.ts=r.ts||0; meta.ow=r.ow||0; meta.oh=r.oh||0;
+      var kach={}, ids=Object.keys(r.k||{});
+      ids.forEach(function(id){ kach[id]=pkBlob(r.k[id]); });
+      if(r.g){ meta.g=pkBlob(r.g,r.gt); meta.bytes+=meta.g.size; }
+      meta.da+=ids.length; meta.bytes+=(r.bytes||0);
+      var raster=meta.ts>0?Math.ceil(meta.ow/meta.ts)*Math.ceil(meta.oh/meta.ts):0;
+      var fertig=!r.weiter;
+      // voll = alle Kacheln des Rasters sind da (Plan ohne Kacheln: das Grundbild ist da)
+      meta.voll=fertig&&(raster?meta.da>=raster:!!meta.g);
+      return pkSchreiben(meta,kach).then(function(){ pk.meta[meta.sid]=meta; if(!fertig) return teil(r.weiter); return meta; });
+    });
+  }
+  return teil(0);
+}
+function pkFotos(tag){
+  var liste=pkFotoListe(tag);
+  var merk=(pk.foto&&pk.foto.tag===tag.datum&&pk.foto.ok)?pk.foto:{tag:tag.datum,ok:{}};
+  pk.foto=merk;
+  var offen=liste.filter(function(u){ return !merk.ok[pkKurz(u)]; });
+  return new Promise(function(res){
+    var i=0, laeuft=0;
+    function weiter(){
+      if(i>=offen.length&&!laeuft){ try{ localStorage.setItem("faz_pkf",JSON.stringify(merk)); }catch(e){} res(); return; }
+      while(laeuft<6&&i<offen.length){ (function(u){ laeuft++; var im=new Image();
+        var ende=function(ok){ if(ok) merk.ok[pkKurz(u)]=1; laeuft--; if((i%10)===0) pkZeig(); weiter(); };
+        im.onload=function(){ ende(true); }; im.onerror=function(){ ende(false); }; im.src=u; })(offen[i++]); }
+    }
+    weiter();
+  });
+}
+function pkLaden(auto){
+  var tag=pkHeute();
+  if(pk.busy||!token||!tag) return Promise.resolve();
+  if(navigator.onLine===false){ if(!auto){ pk.fehler=t("pkNet"); pkZeig(); } return Promise.resolve(); }
+  pk.busy=true; pk.fehler=""; pk.lauf="";
+  try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(function(){}); }catch(e){}
+  var soll=pkSoll(tag), offen=soll.filter(function(x){ return !pkVoll(x.sid); }), i=0, fehl=0, alt=false, andere=false;
+  function naechster(){
+    if(i>=offen.length) return Promise.resolve();
+    var x=offen[i++]; pk.lauf=t("pkPlan")+(soll.length-offen.length+i)+"/"+soll.length; pkZeig();
+    return pkEinPlan(x).then(function(m){ if(m.sid!==x.sid) andere=true; if(!m.voll) fehl++; },function(r){ fehl++; if(r&&r.error==="aktion") alt=true; }).then(function(){ if(alt) return; return naechster(); });
+  }
+  return naechster().then(function(){ pk.lauf=t("pkFoto"); pkZeig(); return pkFotos(tag); }).then(function(){
+    pk.busy=false;
+    if(alt) pk.fehler=t("pkAlt"); else if(fehl) pk.fehler=t("pkErr");
+    // Der Server hatte schon eine neuere Fassung eines Plans als der gespeicherte Tagesplan: Tagesplan frisch holen, dann passt beides zusammen
+    if(andere&&plan){ plan._t=0; loadPlan(true); }
+    pkAufraeumen(); pkZeig();
+  },function(){ pk.busy=false; pk.fehler=t("pkErr"); pkZeig(); });
+}
+/* Von selbst nur im WLAN (das Handy meldet die Art der Verbindung; wo es das nicht tut, lädt nur der Knopf). */
+function pkAuto(){
+  try{
+    if(!pk.da||pk.busy||pkAuto.tag===dayKey(Date.now())) return;
+    var c=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+    if(!c||(c.type!=="wifi"&&c.type!=="ethernet")||c.saveData) return;
+    var s=pkStand(); if(!s.plaene||s.klar) return;
+    pkAuto.tag=dayKey(Date.now()); pkLaden(true);
+  }catch(e){}
+}
+/* Pakete, die weder heute noch morgen gebraucht werden und älter als 3 Tage sind, fliegen raus. */
+function pkAufraeumen(){
+  var brauch={}; [plan&&plan.azi,plan&&plan.maine].forEach(function(tag){ pkSoll(tag).forEach(function(x){ brauch[x.sid]=1; }); });
+  Object.keys(pk.meta).forEach(function(sid){ var m=pk.meta[sid]; if(!brauch[sid]&&Date.now()-(m.t||0)>3*86400000) pkWeg(sid); });
+}
+pkMetaLaden().then(function(){ pkZeig(); pkAuto(); });
+
 
 /* ===== Offline-Warteschlange für Ticket-Aktionen (21.10.2026) =====
    Ohne Netz (oder solange noch etwas wartet) werden Haken, Felder, Fotos, eigene Punkte und

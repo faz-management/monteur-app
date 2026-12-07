@@ -156,6 +156,9 @@
 .skw.kopf{border-top:0;margin-top:0;padding-top:0;margin-bottom:4px}
 
 /* Plan-Übersicht (23.11.2026) */
+#pkBox{background:var(--card);border-radius:12px;padding:10px 12px;margin:0 0 10px}
+.pkz{font-size:15px;font-weight:700;margin-bottom:4px}.pkz.ok{color:#1b7a3a}
+.pks{color:var(--muted);font-size:13px;margin-bottom:6px}
 .planbtn{width:100%;margin:4px 0 8px;font-size:17px;font-weight:700;padding:14px;border-radius:12px;border:2px solid var(--weiter);background:var(--card);color:var(--weiter)}
 #pv{position:fixed;inset:0;z-index:20;background:var(--bg);display:none;flex-direction:column}
 #pv.on{display:flex}
@@ -209,6 +212,7 @@
   <div class="foot" id="foot"></div>
 </div>
 <div class="pane" id="p-azi">
+  <div id="pkBox" style="display:none"></div>
   <div id="aziBox"></div>
   <div class="stand" id="aziStand"></div>
   <button class="reload" id="aziReload"></button>
@@ -251,7 +255,7 @@
 <div id="pv"></div>
 <div class="overlay" id="ov"><div class="dlg"><p id="ovText"></p><div class="row"><button id="ovNo"></button><button class="yes" id="ovYes"></button></div></div></div>
 
-<script src="app.js?v=37"></script>
+<script src="app.js?v=38"></script>
 
 </body>
 </html>
