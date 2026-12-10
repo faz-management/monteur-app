@@ -3,7 +3,7 @@
    ENDPOINT: Web-App-URL des Google-Apps-Script (endet auf /exec).
    Wird die Seite direkt aus Apps Script ausgeliefert, wird der Wert automatisch gesetzt. */
 /* V28 (18.11.2026): Oberfläche liegt auf GitHub Pages (offlinefähig), Server bleibt Apps Script. */
-var APP_VERSION = "43";
+var APP_VERSION = "44";
 /* V40 (07.12.2026, Schritt 4 von „ohne Trupp-Konten“; braucht Server V46): neues Schott direkt in der App anlegen – im Plan auf die Stelle tippen,
    der Server legt das Ticket über das Büro-Konto an. Geht auch ohne Netz über die Warteliste. Einzelheiten beim Abschnitt „V40“ weiter unten.
    Die Nummer 39 ist ausgelassen: So hieß der Stand „alle Schotts im Projekt“, der auf Florins Wort ruht und nicht in Betrieb ging. */
@@ -487,7 +487,7 @@ function evNode(ev,withTickets){
         };
         box.appendChild(ni); box.appendChild(go); nbtn.replaceWith(box);
       };
-      p.appendChild(nbtn);
+      if(!nsGeht(pr)) p.appendChild(nbtn); // V44: ohne Trupp-Konten kein Weg über die #-Nummer aus Fieldwire, wenn der Plan in der App geht
       if(pr.gesamt>pr.tickets.length) p.appendChild(el("div","l",t("pMore")+(pr.gesamt-pr.tickets.length)));
       d.appendChild(p);
     });
@@ -1334,7 +1334,7 @@ function tkNode(pr, tk){
     if(tk.fpid&&nsGeht(pr)&&!tqFuer(tk.id).some(function(q){return q.p&&q.p.was==="pin"})){ var pmv=el("button","linkbtn",t("pinMv")); pmv.onclick=function(e){ if(e) e.stopPropagation(); pv.ns={fp:null,x:null,y:null,name:"",fuer:tk.id,nr:tk.nr,mv:true}; pv.sel=null; pvRender(); }; s1.appendChild(pmv); }
   }
   else if(tk.fpid&&pr.plaene&&pr.plaene[tk.fpid]){ var pa=el("button","planbtn",t("pPlanApp")); pa.onclick=function(e){ if(e) e.stopPropagation(); pvOpen(pr,pvEv(pr),false,tk); }; s1.appendChild(pa); } // V41: unser Plan statt Fieldwire (Florin 10.12.2026)
-  else { var a=el("a","",t("pPlan")); a.href=tk.url; a.target="_blank"; a.rel="noopener"; s1.appendChild(a); }
+  else if(!nsGeht(pr)){ /* V44: Link nach Fieldwire nur noch, wenn es den Plan in der App nicht gibt */ var a=el("a","",t("pPlan")); a.href=tk.url; a.target="_blank"; a.rel="noopener"; s1.appendChild(a); }
   var alt=picsNode(tk.bilder,""); if(alt){ s1.appendChild(el("div","l",t("tkFotosAlt"))); s1.appendChild(alt); }
   k.appendChild(s1);
   if(done) k.appendChild(el("div","okline","✓ "+t("tkDone"))); // Nachbearbeitung am selben Tag: Fotos, Punkte, Felder bleiben offen (Florin 31.10.2026)
