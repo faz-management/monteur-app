@@ -3,7 +3,10 @@
    ENDPOINT: Web-App-URL des Google-Apps-Script (endet auf /exec).
    Wird die Seite direkt aus Apps Script ausgeliefert, wird der Wert automatisch gesetzt. */
 /* V28 (18.11.2026): Oberfläche liegt auf GitHub Pages (offlinefähig), Server bleibt Apps Script. */
-var APP_VERSION = "38";
+var APP_VERSION = "40";
+/* V40 (07.12.2026, Schritt 4 von „ohne Trupp-Konten“; braucht Server V46): neues Schott direkt in der App anlegen – im Plan auf die Stelle tippen,
+   der Server legt das Ticket über das Büro-Konto an. Geht auch ohne Netz über die Warteliste. Einzelheiten beim Abschnitt „V40“ weiter unten.
+   Die Nummer 39 ist ausgelassen: So hieß der Stand „alle Schotts im Projekt“, der auf Florins Wort ruht und nicht in Betrieb ging. */
 /* V36 (02.12.2026, Florin: „Das muss alles in Rumänisch geschrieben werden für die Monteure“; freie Texte brauchen Server V41):
    - Bisher waren nur die festen Texte der App rumänisch. Was aus Fieldwire und dem Kalender kommt, stand deutsch da: Status, Feldnamen,
      Auswahlwerte, „Es fehlt“-Liste, Termin-Titel, Termin-Notiz (Anlass: „Petri 02.12.2026: ab heute auch in T1 Modul A …“ bei Victor), Notiz, Checkpunkte.
@@ -467,10 +470,11 @@ function evNode(ev,withTickets){
       var pn=el("div","pn",pr.name+" · "+pr.gesamt+" "+t("pOpen"));
       if(pr.uebertrag) pn.appendChild(el("span","res",t("pCarry")));
       p.appendChild(pn);
-      if(pvPlaene(pr).length){ var pb=el("button","planbtn",t("pvBtn")+" ("+pr.tickets.filter(function(x){return x.fpid&&pr.plaene[x.fpid]}).length+")"); pb.onclick=function(){ pvOpen(pr); }; p.appendChild(pb); }
+      if(pvPlaene(pr).length){ var pb=el("button","planbtn",t("pvBtn")+" ("+pr.tickets.filter(function(x){return x.fpid&&pr.plaene[x.fpid]}).length+")"); pb.onclick=function(){ pvOpen(pr,ev); }; p.appendChild(pb); }
       if(istPro7(pr)) p.appendChild(ordnerNode(pr)); else pr.tickets.forEach(function(tk){ p.appendChild(tkNode(pr,tk)); });
       // Neues Schott vor Ort gefunden (Anja, 27.10.2026): in Fieldwire auf dem Plan anlegen, hier die #-Nummer eingeben, danach gleicher Ablauf
-      var nbtn=el("button","neu","+ "+t("tkNeu"));
+      var nbtn=el("button",nsGeht(pr)?"linkbtn":"neu",nsGeht(pr)?t("nsAltWeg"):"+ "+t("tkNeu"));
+      if(nsGeht(pr)){ var nsb=el("button","neu",t("nsBtn")); nsb.onclick=function(){ pvOpen(pr,ev,true); }; p.appendChild(nsb); } // V40: neues Schott direkt im Plan anlegen
       nbtn.onclick=function(){
         var box=el("div","probbox"); box.appendChild(el("div","l",t("tkNeuHinweis"))); var ni=document.createElement("input"); ni.type="number"; ni.inputMode="numeric"; ni.placeholder=t("tkNeuName");
         var go=el("button","neu",t("tkNeuGo"));
@@ -538,6 +542,7 @@ function renderPlan(){
   if(!plan){A.textContent=t("pLoad");S.textContent=t("pLoad");return}
   A.innerHTML="";S.innerHTML="";
   if(plan.hinweis==="kein_vorname"){A.appendChild(el("div","day",t("pNoName")));S.appendChild(el("div","day",t("pNoName")));return}
+  nsEinsetzen(); // V40: in der App angelegte, noch nicht gesendete Schotts gehören in die Liste und in den Plan
   var todayKey=dayKey(Date.now());
   // V34: Ist der gespeicherte Plan nicht von heute (App über Nacht offen oder morgens ohne Netz gestartet), nicht „Azi“ darüber schreiben
   var planAlt=!!(plan.azi&&plan.azi.datum!==todayKey);
@@ -559,9 +564,17 @@ function renderPlan(){
    Je Projekt ein Knopf: Planbild aus Fieldwire mit allen Schotts als Punkte. Tippen auf einen Punkt öffnet das Schott
    unten im selben Fenster mit dem normalen geführten Ablauf (Foto, Haken, Felder, FERTIG). */
 var pv={on:false,pr:null,prId:null,fp:null,sel:null,z:1,key:""};
-function pvPlaene(pr){
-  var out=[], pl=(pr&&pr.plaene)||{};
+function pvPlaene(pr,alle){
+  var out=[], pl=(pr&&pr.plaene)||{}, da={};
+  // V40: alle = auch Pläne ohne Schott von heute (kommen ab Server V46 als planAlle mit), nur zum Setzen eines neuen Schotts
+  if(alle) ((pr&&pr.planAlle)||[]).forEach(function(q){
+    if(!q||!q.id||!q.u||!q.w||!q.h) return;
+    var tks=(pr.tickets||[]).filter(function(x){return x.fpid===q.id});
+    if(tks.length&&pl[q.id]&&pl[q.id].u&&pl[q.id].w&&pl[q.id].h) return; // kommt unten mit den Angaben des Tagesplans
+    da[q.id]=1; out.push({id:q.id,n:q.n||"Plan",u:q.u,a:q.a||"",w:q.w,h:q.h,ts:q.ts||0,ow:q.ow||0,oh:q.oh||0,tks:tks,eb:tks.length?(tks[0].ebNr||0):998});
+  });
   Object.keys(pl).forEach(function(id){
+    if(da[id]) return;
     var tks=(pr.tickets||[]).filter(function(x){return x.fpid===id});
     if(tks.length&&pl[id].u&&pl[id].w&&pl[id].h) out.push({id:id,n:pl[id].n||"Plan",u:pl[id].u,a:pl[id].a||"",w:pl[id].w,h:pl[id].h,ts:pl[id].ts||0,ow:pl[id].ow||0,oh:pl[id].oh||0,tks:tks,eb:tks[0].ebNr||0}); // a = kleines Bild (ab Server V36); ts/ow/oh = Kacheln (ab Server V42)
   });
@@ -574,9 +587,10 @@ function pvProj(){
   tage.forEach(function(tag){ if(!tag||!tag.termine) return; tag.termine.forEach(function(ev){ (ev.projekte||[]).forEach(function(pr){ if(pr===pv.pr) hit=pr; if(!erst&&pr.id===pv.prId) erst=pr; }); }); });
   return hit||erst;
 }
-function pvOpen(pr){
+function pvOpen(pr,ev,neuSchott){
   pv.on=true; pv.pr=pr; pv.prId=pr.id; pv.sel=null; pv.z=1; pv.key="";
-  var fps=pvPlaene(pr); pv.fp=fps.length?fps[0].id:null;
+  pv.terme=(ev&&ev.terme)||[]; pv.ns=neuSchott?{fp:null,x:null,y:null,name:""}:null; // V40: ns = „neues Schott setzen“ läuft
+  var fps=pvPlaene(pr,!!pv.ns); pv.fp=fps.length?fps[0].id:null;
   try{ history.pushState({pv:1},""); }catch(e){}
   pvRender();
 }
@@ -656,18 +670,20 @@ function pvRender(){
   var box=$("pv"); if(!box) return;
   var pr=pvProj(); if(!pr){ pvClose(); return; }
   pv.pr=pr;
-  var fps=pvPlaene(pr); if(!fps.length){ pvClose(); return; }
+  var fps=pvPlaene(pr,!!pv.ns); if(!fps.length){ pvClose(); return; }
   var cur=fps.filter(function(f){return f.id===pv.fp})[0]||fps[0]; pv.fp=cur.id;
-  var key=pr.id+"|"+cur.id+"|"+lang;
+  var key=pr.id+"|"+cur.id+"|"+lang+(pv.ns?"|ns":"");
   var neu=false;
   if(pv.key!==key){
     neu=true; pv.key=key; pv.z=1; pv.gezeigt=null; pv.scharf=null; pv.bild=""; box.innerHTML=""; box.className="on";
     var h=el("div","pvh"); h.appendChild(el("div","ti",pr.name));
     var zm=el("button","","−"); zm.onclick=function(){ pvZoom(pv.z/2); }; h.appendChild(zm);
     var zp=el("button","","+"); zp.onclick=function(){ pvZoom(pv.z*2); }; h.appendChild(zp);
+    // V40: neues Schott direkt im Plan setzen (ab Server V46)
+    if(!pv.ns&&nsGeht(pr)){ var nsk=el("button","",t("nsKurz")); nsk.onclick=function(){ pv.ns={fp:null,x:null,y:null,name:""}; pv.sel=null; pvRender(); }; h.appendChild(nsk); }
     var x=el("button","","✕ "+t("pvZu")); x.onclick=function(){ pvClose(); }; h.appendChild(x);
     box.appendChild(h);
-    if(fps.length>1){ var tb=el("div","pvt"); fps.forEach(function(f){ var b=el("button",f.id===cur.id?"on":"",f.n+" ("+f.tks.length+")"); b.onclick=function(){ pv.fp=f.id; pv.sel=null; pvRender(); }; tb.appendChild(b); }); box.appendChild(tb); }
+    if(fps.length>1){ var tb=el("div","pvt"); fps.forEach(function(f){ var b=el("button",f.id===cur.id?"on":"",f.n+" ("+f.tks.length+")"); b.onclick=function(){ pv.fp=f.id; pv.sel=null; if(pv.ns){ pv.ns.fp=null; pv.ns.x=null; pv.ns.y=null; } pvRender(); }; tb.appendChild(b); }); box.appendChild(tb); }
     else box.appendChild(el("div","pvn",cur.n));
     var st=el("div","pvst"); st.id="pvSt"; box.appendChild(st); // V34: Lade-/Fehlerzeile, immer sichtbar (vorher nur ohne gewähltes Schott)
     var sc=el("div","pvs"); sc.id="pvS"; var c=el("div","pvc"); c.id="pvC";
@@ -705,6 +721,14 @@ function pvRender(){
     var kl=el("div",""); kl.id="pvKl"; kl.style.cssText="position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;pointer-events:none"; c.appendChild(kl);
     pv.kFehl={}; pv.kInfo=null;
     var pins=el("div",""); pins.id="pvP"; c.appendChild(pins); sc.appendChild(c); box.appendChild(sc);
+    // V40: Im Zustand „neues Schott setzen“ legt ein Tipp in den Plan die Stelle fest (noch einmal tippen verschiebt sie). Wischen und Zoomen lösen keinen Tipp aus.
+    c.addEventListener("click",function(e){
+      if(!pv.ns||pv.key!==key) return;
+      var r=c.getBoundingClientRect(); if(!r.width||!r.height) return;
+      var fxp=(e.clientX-r.left)/r.width, fyp=(e.clientY-r.top)/r.height;
+      if(!(fxp>0&&fxp<1&&fyp>0&&fyp<1)) return;
+      pv.ns.fp=cur.id; pv.ns.x=fxp; pv.ns.y=fyp; pvRender();
+    });
     var skT=0; sc.addEventListener("scroll",function(){ if(skT) return; skT=setTimeout(function(){ skT=0; if(pv.on&&pv.key===key&&pv.scharf) pv.scharf(); },150); },{passive:true});
     laden();
     // Zwei-Finger-Zoom
@@ -721,13 +745,24 @@ function pvRender(){
     var tk=tkEff(tk0);
     var b=el("button","pin "+pvFarbe(tk)+(pv.sel===tk.id?" sel":""),(tk.status==="Geschottet"||tk._status==="fertig"?"✓":"")+tk.nr);
     b.style.left=(tk.px/cur.w*100)+"%"; b.style.top=(tk.py/cur.h*100)+"%";
-    b.onclick=function(){ pv.sel=(pv.sel===tk.id?null:tk.id); if(pv.sel) tkAuf[tk.id]=true; pvRender(); };
+    if(tk._neu) b.className+=" pneu";
+    b.onclick=function(e){ if(pv.ns) return; pv.sel=(pv.sel===tk.id?null:tk.id); if(pv.sel) tkAuf[tk.id]=true; pvRender(); }; // V40: beim Setzen eines neuen Schotts zählt der Tipp als Stelle im Plan
     P.appendChild(b);
   });
+  if(pv.ns&&pv.ns.fp===cur.id&&pv.ns.x!==null){ var nm=el("button","pin zu sel pneu","+"); nm.tabIndex=-1; nm.style.left=(pv.ns.x*100)+"%"; nm.style.top=(pv.ns.y*100)+"%"; nm.style.pointerEvents="none"; P.appendChild(nm); }
   // Unten: gewähltes Schott mit dem normalen Ablauf
   var K=$("pvK"); var top=K.scrollTop; K.innerHTML="";
   var selTk=pv.sel?(pr.tickets||[]).filter(function(x){return x.id===pv.sel})[0]:null;
-  if(selTk){
+  if(pv.ns){
+    // V40: neues Schott – Stelle tippen, kurz sagen was es ist, anlegen. Der Rest (Fotos, Angaben, FERTIG) läuft danach wie bei jedem Schott.
+    K.className="pvk auf";
+    var gesetzt=pv.ns.fp===cur.id&&pv.ns.x!==null;
+    K.appendChild(el("div",gesetzt?"l":"miss",t(gesetzt?"nsNochmal":"nsTipp")));
+    var nw=el("div","fi"); var nin=document.createElement("input"); nin.type="text"; nin.maxLength=80; nin.placeholder=t("nsName"); nin.value=pv.ns.name||""; nin.oninput=function(){ if(pv.ns) pv.ns.name=nin.value; };
+    nw.appendChild(nin); K.appendChild(nw);
+    var ngo=el("button","neu",t("nsGo")); ngo.disabled=!gesetzt; ngo.onclick=function(){ ngo.disabled=true; nsAnlegen(cur); }; K.appendChild(ngo);
+    var nab=el("button","linkbtn",t("nsAb")); nab.onclick=function(){ pv.ns=null; if(!pvPlaene(pr).length){ pvClose(); return; } pvRender(); }; K.appendChild(nab);
+  } else if(selTk){
     var zu=el("button","pvx","▼"); zu.onclick=function(){ pv.sel=null; pvRender(); }; K.appendChild(zu);
     K.appendChild(tkNode(pr,selTk)); K.className="pvk auf"; K.scrollTop=top;
   } else {
@@ -836,9 +871,10 @@ function pkZeig(){
   var z=el("div",s.klar?"pkz ok":"pkz", s.klar?t("pkOk"):(pk.busy?t("pkLade")+pk.lauf:""));
   if(s.klar||pk.busy) b.appendChild(z);
   var mb=s.bytes?(" · "+(Math.round(s.bytes/104857.6)/10).toString().replace(".",",")+" MB"):"";
-  b.appendChild(el("div","pks",t("pkPlan")+s.voll+"/"+s.plaene+(s.fotos?" · "+t("pkFoto")+s.fotoOk+"/"+s.fotos:"")+mb));
+  // V40: Projekt ohne Plan zeigte „Pläne 0/0“ und der Knopf blieb für immer stehen → Pläne nur nennen, wenn es welche gibt; Knopf nur, solange etwas fehlt
+  b.appendChild(el("div","pks",[s.plaene?t("pkPlan")+s.voll+"/"+s.plaene:"",s.fotos?t("pkFoto")+s.fotoOk+"/"+s.fotos:""].filter(Boolean).join(" · ")+mb));
   if(pk.fehler&&!pk.busy) b.appendChild(el("div","miss",pk.fehler));
-  if(!pk.busy&&(!s.klar||s.fotoOk<s.fotos)){ var k=el("button","planbtn",t("pkBtn")); k.onclick=function(){ pkLaden(false); }; b.appendChild(k); }
+  if(!pk.busy&&(s.voll<s.plaene||s.fotoOk<s.fotos)){ var k=el("button","planbtn",t("pkBtn")); k.onclick=function(){ pkLaden(false); }; b.appendChild(k); }
 }
 function pkEinPlan(x){
   var meta={sid:x.sid,pr:x.pr.id,fp:x.f.id,n:0,da:0,bytes:0,t:Date.now(),voll:false,g:null};
@@ -961,8 +997,10 @@ function tqKlein(q){ var w=q&&q.p&&q.p.was; return w!=="foto"&&w!=="status"; }
 function tqNext(){
   var now=Date.now(), zu={}, i, q;
   function frei(x){ return !(x.next&&x.next>now); }
-  for(i=0;i<tq.length;i++){ q=tq[i]; if(!tqKlein(q)) continue; if(zu[q.tk]) continue; if(frei(q)) return q; zu[q.tk]=1; }
+  // V40: Zu einem in der App angelegten Schott geht nichts raus, bevor das Anlegen selbst durch ist (der Server kennt das Ticket sonst noch nicht)
+  for(i=0;i<tq.length;i++){ q=tq[i]; if(!tqKlein(q)) continue; if(zu[q.tk]) continue; if(q.p.was!=="anlegen"&&nsOffen(q.tk)){ zu[q.tk]=1; continue; } if(frei(q)) return q; zu[q.tk]=1; }
   for(i=0;i<tq.length;i++){ q=tq[i]; if(tqKlein(q)||!frei(q)) continue;
+    if(nsOffen(q.tk)) continue;
     if(q.p.was==="status"){ var vor=false; for(var j=0;j<i;j++){ if(tq[j].tk===q.tk){ vor=true; break; } } if(vor) continue; }
     return q; }
   return null;
@@ -979,7 +1017,8 @@ function tqFlush(){
     if(r.error==="busy"||r.error==="token"){ if(r.error==="token") show("err",t("invalid")); return; } // später erneut
     if(r.ok||r.error==="unvollstaendig"){
       tq=tq.filter(function(q){return q.id!==item.id}); tqDel(item.id);
-      if(r.ok&&r.ticket) tkUpdate(item.tk,r.ticket);
+      if(r.ok&&item.p.was==="anlegen") nsFertig(item.tk,r); // V40: das neue Schott hat jetzt seine echte Nummer
+      else if(r.ok&&r.ticket) tkUpdate(item.tk,r.ticket);
       else if(r.ok){ // V34: gespeichert, aber ohne neuen Stand vom Server (ab V36 möglich) → Status selbst nachführen und den Plan nachladen
         if(item.p.was==="status"&&tkFind(item.tk)) tkUpdate(item.tk,{status:item.p.status==="fertig"?"Geschottet":"zu Klären/Offen",fertigMoeglich:false});
         renderPlan(); if(plan){ plan._t=0; loadPlan(); } }
@@ -990,7 +1029,7 @@ function tqFlush(){
       if(r.ok&&!tq.length) show("ok",t("saved")); // alles aus der Warteliste ist beim Server
       return tqFlush();
     }
-    if(istFest(r)&&item.p.was!=="foto"){
+    if(istFest(r)&&item.p.was!=="foto"&&item.p.was!=="anlegen"){ // V40: auch ein neu angelegtes Schott wird nie von selbst verworfen (an ihm hängen Fotos)
       // V34: Der Server nimmt diesen Eintrag nie an (z. B. Text im Zahlenfeld, Punkt in Fieldwire gelöscht) → nicht endlos wiederholen
       // und nichts dahinter aufhalten. Der Monteur sieht am Schott, was nicht gespeichert wurde.
       // Fotos werden nie von selbst gelöscht (ein „Foto vorher“ lässt sich nicht nachholen): sie bleiben mit Wartezeit liegen
@@ -1003,7 +1042,7 @@ function tqFlush(){
     if(!tq.some(function(q){return q.id===item.id})) return; // inzwischen vom Monteur gelöscht: nicht wieder anlegen
     item.n=(item.n||0)+1; item.next=Date.now()+Math.min(30000*Math.pow(2,item.n-1),1800000); item.fehler=r.msg||r.error||"";
     tqSave(item).catch(function(){});
-    show("err",item.p.was==="foto"?t("eSrv"):fehlerText(r)); renderPlan(); // Foto bleibt immer liegen, also nie „nicht gespeichert, nochmal schreiben“
+    show("err",(item.p.was==="foto"||item.p.was==="anlegen")?t("eSrv")+(r.msg||r.error?" ("+fx(r.msg||r.error)+")":""):fehlerText(r)); renderPlan(); // Foto bleibt immer liegen, also nie „nicht gespeichert, nochmal schreiben“
     // V34: der nächste Eintrag darf trotzdem raus (z. B. Felder, während ein Foto nicht durchgeht) – aber erst beim nächsten Takt,
     // damit bei einer Serverstörung nicht die ganze Warteschlange auf einmal anklopft.
     tqFlush.pause=Date.now()+20000;
@@ -1011,6 +1050,82 @@ function tqFlush(){
 }
 setInterval(tqFlush,30000);
 window.addEventListener("online",tqFlush);
+
+/* ===== V40 (07.12.2026): Schritt 4 – neues Schott direkt in der App anlegen (braucht Server V46) =====
+   Florin 05.12.2026: Die Monteure sollen ohne die Fieldwire-Konten Trupp 1 / Trupp 2 auskommen. Bisher: Schott in der Fieldwire-App anlegen,
+   hier die #-Nummer eintippen. Jetzt: im Plan der App auf die Stelle tippen, kurz sagen was es ist, „Schott anlegen“. Der Server legt das Ticket
+   über das Büro-Konto an und schreibt hinein, wer es wann angelegt hat.
+   Ohne Netz: Das Anlegen liegt wie jede Eingabe in der Warteliste (faz_tq). Bis es durch ist, führt die App das Schott unter der vorläufigen
+   Kennung „neu:<cid>“. Fotos und eigene Punkte dazu gehen erst nach dem Anlegen raus; die Angaben (Maße, Raum …) kommen mit dem echten Schott
+   vom Server und lassen sich danach eintragen. FERTIG geht erst, wenn das Schott gesendet ist.
+   Das vorläufige Schott steht nicht fest im gespeicherten Plan, sondern wird bei jedem Zeichnen aus der Warteliste eingesetzt (nsEinsetzen) –
+   so übersteht es auch ein Neuladen des Plans. Der alte Weg mit der #-Nummer aus Fieldwire bleibt darunter stehen. */
+T.ro.nsBtn="+ Trecere nouă (pune pe plan)"; T.de.nsBtn="+ Neues Schott (im Plan setzen)";
+T.ro.nsKurz="+ Nouă"; T.de.nsKurz="+ Neu";
+T.ro.nsTipp="Apasă pe plan exact unde este trecerea nouă."; T.de.nsTipp="Tippe im Plan genau auf die Stelle, wo das neue Schott ist.";
+T.ro.nsNochmal="Punctul este pus (+). Ca să-l muți, apasă din nou pe plan."; T.de.nsNochmal="Der Punkt ist gesetzt (+). Zum Verschieben noch einmal in den Plan tippen.";
+T.ro.nsName="Ce este? (ex. cabluri, țeavă) – nu e obligatoriu"; T.de.nsName="Was ist es? (z. B. Kabel, Rohr) – freiwillig";
+T.ro.nsGo="Creează trecerea"; T.de.nsGo="Schott anlegen";
+T.ro.nsAb="Renunță"; T.de.nsAb="Abbrechen";
+T.ro.nsOk="Trecere nouă creată. Fă acum poza „înainte”."; T.de.nsOk="Neues Schott angelegt. Jetzt das Foto vorher machen.";
+T.ro.nsWartet="Trecerea nouă se trimite la birou. Pozele le poți face deja. Datele (dimensiuni, cameră) apar aici după trimitere."; T.de.nsWartet="Das neue Schott wird ans Büro gesendet. Fotos kannst du schon machen. Die Angaben (Maße, Raum) erscheinen hier nach dem Senden.";
+T.ro.nsWeg="Șterge trecerea nouă"; T.de.nsWeg="Neues Schott wieder löschen";
+T.ro.nsWegFrage="Sigur ștergi trecerea nouă și pozele ei din telefon? Încă nu a fost trimisă."; T.de.nsWegFrage="Das neue Schott und seine Fotos wirklich vom Handy löschen? Es ist noch nicht gesendet.";
+T.ro.nsAltWeg="sau cu numărul # din Fieldwire"; T.de.nsAltWeg="oder mit der #-Nummer aus Fieldwire";
+T.ro.nsName0="Trecere nouă"; T.de.nsName0="Neues Schott";
+T.ro.nsNr="nou"; T.de.nsNr="neu";
+WB["angaben kommen nach dem senden"]="Datele apar după trimitere";
+/* Geht das Anlegen im Plan für dieses Projekt? Nur wenn der Server die Pläne des Projekts mitschickt (ab V46). Mit älterem Server bleibt alles wie in V38. */
+function nsGeht(pr){ return !!(pr&&((pr.planAlle&&pr.planAlle.length))); }
+function nsOffen(tk){ return String(tk).indexOf("neu:")===0&&tq.some(function(q){return q.tk===tk&&q.p&&q.p.was==="anlegen"}); }
+function nsLokal(q){ var p=q.p||{};
+  return {id:q.tk,nr:t("nsNr"),name:p.name||t("nsName0"),status:"Zu Schotten",plan:true,fpid:p.plan,px:p.px,py:p.py,_neu:true,eb:"",ebNr:0,url:"",info:{},
+    punkte:[],offen:[],fehlt:["Foto vorher","Foto nachher","Angaben kommen nach dem Senden"],fotos:{vorher:0,nachher:0,gesamt:0},bilder:[],fertigMoeglich:false}; }
+function nsEinsetzen(){
+  if(!plan) return;
+  var neu=tq.filter(function(q){return q.p&&q.p.was==="anlegen"});
+  var tage=[plan.azi,plan.maine]; Object.keys(tagDetail||{}).forEach(function(k){ tage.push(tagDetail[k]); });
+  tage.forEach(function(tag){ if(!tag||!tag.termine) return; tag.termine.forEach(function(ev){ (ev.projekte||[]).forEach(function(pr){
+    if(!pr.tickets) pr.tickets=[];
+    // vorläufige Schotts ohne Eintrag in der Warteliste sind erledigt (gesendet oder gelöscht) → heraus
+    if(pr.tickets.some(function(x){return x._neu&&!neu.some(function(q){return q.tk===x.id})})) pr.tickets=pr.tickets.filter(function(x){return !x._neu||neu.some(function(q){return q.tk===x.id})});
+    neu.forEach(function(q){ if(q.pr!==pr.id) return;
+      if(!pr.tickets.some(function(x){return x.id===q.tk})) pr.tickets.push(nsLokal(q));
+      // der Plan, auf dem es liegt, muss in der Plan-Übersicht bleiben, auch wenn dort heute sonst kein Schott ist
+      var fp=q.p.plan; if(fp&&!(pr.plaene&&pr.plaene[fp])){ var a=(pr.planAlle||[]).filter(function(x){return x.id===fp})[0]; if(a){ if(!pr.plaene) pr.plaene={}; pr.plaene[fp]={n:a.n||"",u:a.u,a:a.a||"",w:a.w,h:a.h,ts:a.ts||0,ow:a.ow||0,oh:a.oh||0}; } }
+    });
+  }); }); });
+}
+function nsAnlegen(cur){
+  var n=pv.ns, pr=pv.pr; if(!n||n.x===null||!pr||!cur||n.fp!==cur.id) return;
+  var cid="n"+uid(), id="neu:"+cid;
+  var p={action:"ticket",token:token,projekt:pr.id,ticket:id,was:"anlegen",plan:cur.id,px:Math.max(1,Math.round(n.x*cur.w)),py:Math.max(1,Math.round(n.y*cur.h)),
+         name:String(n.name||"").replace(/\s+/g," ").trim().slice(0,80),terme:(pv.terme||[]).slice(0,3),cid:cid};
+  tqPush(pr,{id:id},p).then(function(ok){
+    if(!ok){ pvRender(); return; }
+    pv.ns=null; pv.fp=cur.id; pv.sel=id; tkAuf[id]=true; renderPlan(); show("ok",t("nsOk"));
+  });
+}
+/* Das Anlegen ist beim Server durch: vorläufige Kennung überall durch die echte ersetzen (Warteliste, offene Ansicht), echten Stand zeigen. */
+function nsFertig(alt,r){
+  var neuId=(r&&r.ticket&&r.ticket.id)||(r&&r.tid)||"";
+  if(!neuId){ renderPlan(); if(plan){ plan._t=0; loadPlan(true); } return; } // ohne Kennung (sollte nicht vorkommen): Plan frisch holen, der Server ordnet Wartendes selbst zu
+  tq.forEach(function(q){ if(q.tk===alt){ q.tk=neuId; if(q.p) q.p.ticket=neuId; tqSave(q).catch(function(){}); } });
+  if(tkAuf[alt]){ tkAuf[neuId]=true; delete tkAuf[alt]; }
+  if(pv.sel===alt) pv.sel=neuId; if(pv.gezeigt===alt) pv.gezeigt=neuId;
+  if(pEing[alt]){ pEing[neuId]=pEing[alt]; delete pEing[alt]; }
+  if(probAuf[alt]){ probAuf[neuId]=probAuf[alt]; delete probAuf[alt]; }
+  if(tkErr[alt]){ var et=tkErr[alt]; tkErrSet(alt,null); tkErrSet(neuId,et); }
+  var neuTk=(r&&r.ticket)?r.ticket:{id:neuId}; neuTk._neu=false;
+  if(tkFind(alt)) tkUpdate(alt,neuTk); else renderPlan();
+  if(!(r&&r.ticket)&&plan){ plan._t=0; loadPlan(true); }
+}
+function nsLoeschen(id){
+  if(tqBusy){ show("warn",t("tkWarteHin")); return; } // gerade wird gesendet: nicht mittendrin löschen
+  ask(t("nsWegFrage")).then(function(y){ if(!y) return;
+    tq.filter(function(q){return q.tk===id}).forEach(function(q){ tqDel(q.id); }); tq=tq.filter(function(q){return q.tk!==id});
+    delete tkAuf[id]; tkErrSet(id,null); if(pv.sel===id) pv.sel=null; renderPlan(); });
+}
 /* Ticketsicht mit den wartenden Aktionen überlagert (nur für die Anzeige). */
 function tkEff(tk){
   var q=tqFuer(tk.id); if(!q.length) return tk;
@@ -1182,7 +1297,10 @@ function tkNode(pr, tk){
   // Schritt 1: hinfinden
   var s1=el("div","step"); s1.appendChild(el("div","sh","1 · "+t("tkS1")));
   if(tk.plan===false) s1.appendChild(el("div","miss",t("tkKeinPin")));
-  var a=el("a","",t("pPlan")); a.href=tk.url; a.target="_blank"; a.rel="noopener"; s1.appendChild(a);
+  if(tk._neu){ // V40: in der App angelegt, noch nicht beim Büro – sagen, was schon geht, und wieder löschen können
+    s1.appendChild(el("div","l",t("nsWartet")));
+    var nwx=el("button","linkbtn",t("nsWeg")); nwx.onclick=function(){ nsLoeschen(tk.id); }; s1.appendChild(nwx);
+  } else { var a=el("a","",t("pPlan")); a.href=tk.url; a.target="_blank"; a.rel="noopener"; s1.appendChild(a); }
   var alt=picsNode(tk.bilder,""); if(alt){ s1.appendChild(el("div","l",t("tkFotosAlt"))); s1.appendChild(alt); }
   k.appendChild(s1);
   if(done) k.appendChild(el("div","okline","✓ "+t("tkDone"))); // Nachbearbeitung am selben Tag: Fotos, Punkte, Felder bleiben offen (Florin 31.10.2026)
@@ -1560,6 +1678,7 @@ if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").then
     // Vorher blieb das Schott auf dem alten Stand: eben gespeicherte Felder und Haken standen wieder als offen da.
     var nachladen=!ev.data.tickets; // alter Service Worker (bis V33) nennt keine Schotts → Plan nachladen
     (ev.data.tickets||[]).forEach(function(x){ try{ if(!x||!x.tk) return;
+      if(x.was==="anlegen"){ nsFertig(x.tk,{ticket:x.ticket,tid:x.tid}); return; } // V40: im Hintergrund angelegtes Schott hat jetzt seine echte Nummer
       if(x.ticket&&tkFind(x.tk)) tkUpdate(x.tk,x.ticket);
       else if(!x.ticket){ nachladen=true; if(x.was==="status"&&tkFind(x.tk)) tkUpdate(x.tk,{status:x.status==="fertig"?"Geschottet":"zu Klären/Offen",fertigMoeglich:false}); }
     }catch(e){} });

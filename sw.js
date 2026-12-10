@@ -1,10 +1,10 @@
-/* FAZ Monteur-App – Service Worker (V38, 07.12.2026)
+/* FAZ Monteur-App – Service Worker (V40, 07.12.2026)
    1. App-Hülle im Handy speichern: die App startet auch ohne Netz.
    2. Hintergrund-Senden: wartende Stempel und Ticket-Eingaben werden gesendet,
       sobald wieder Netz da ist – auch wenn die App geschlossen ist (Background Sync).
    Doppelschutz: jede Eingabe hat eine feste ID (cid), der Server erkennt Wiederholungen. */
-var CACHE = "faz-v38";
-var HUELLE = ["./", "index.html", "app.js?v=38", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+var CACHE = "faz-v40";
+var HUELLE = ["./", "index.html", "app.js?v=40", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", function (e) {
   // V34: cache "reload" – die Dateien frisch vom Server holen, nicht aus dem Zwischenspeicher des Browsers (GitHub Pages hält 10 min).
@@ -85,6 +85,12 @@ function weg(d, store, id) {
     tx.oncomplete = tx.onerror = tx.onabort = function () { res(); };
   });
 }
+function setz(d, store, val) {
+  return new Promise(function (res) {
+    var tx = d.transaction(store, "readwrite"); tx.objectStore(store).put(val);
+    tx.oncomplete = tx.onerror = tx.onabort = function () { res(); };
+  });
+}
 function post(ep, body) {
   return fetch(ep, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), redirect: "follow" })
     .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); });
@@ -126,12 +132,25 @@ function senden() {
           var stop = false, zu = {}, jetzt = Date.now();
           var klein = function (it) { var w = it.p && it.p.was; return w !== "foto" && w !== "status"; };
           var reihe = q.filter(klein).concat(q.filter(function (it) { return !klein(it); }));
+          // V40: in der App angelegtes Schott („neu:<cid>“). Erst das Anlegen, dann alles andere dazu; danach tragen die übrigen Einträge die echte Kennung.
+          var neuOffen = {};
+          q.forEach(function (it) { if (it.p && it.p.was === "anlegen") neuOffen[it.tk] = 1; });
           return reihe.reduce(function (p, it) {
             return p.then(function () {
               if (netzFehler) return;
               if (stop || zu[it.tk]) { rest = true; return; }
               if (it.next && it.next > jetzt) { zu[it.tk] = 1; rest = true; return; } // Wartezeit nach Serverfehler (setzt die App)
+              if (neuOffen[it.tk] && !(it.p && it.p.was === "anlegen")) { rest = true; return; } // V40: das Anlegen ist noch nicht durch
               return post(ep, it.p).then(function (r) {
+                if (r && r.ok && it.p && it.p.was === "anlegen") {
+                  gesendet++;
+                  var alt = it.tk, neuId = (r.ticket && r.ticket.id) || r.tid || "";
+                  delete neuOffen[alt];
+                  var um = neuId ? q.filter(function (x) { return x !== it && x.tk === alt; }) : [];
+                  um.forEach(function (x) { x.tk = neuId; if (x.p) x.p.ticket = neuId; });
+                  return weg(d, "q", it.id).then(function () { return um.reduce(function (pp, x) { return pp.then(function () { return setz(d, "q", x); }); }, Promise.resolve()); })
+                    .then(function () { return melden([{ tk: alt, ticket: r.ticket || null, was: "anlegen", status: "", tid: neuId }]).catch(function () {}); });
+                }
                 if (r && r.ok) {
                   gesendet++;
                   // was/status mitgeben: kommt kein neuer Stand vom Server zurück, kann die App FERTIG/Problem trotzdem am Schott zeigen
