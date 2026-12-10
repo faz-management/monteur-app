@@ -3,7 +3,7 @@
    ENDPOINT: Web-App-URL des Google-Apps-Script (endet auf /exec).
    Wird die Seite direkt aus Apps Script ausgeliefert, wird der Wert automatisch gesetzt. */
 /* V28 (18.11.2026): Oberfläche liegt auf GitHub Pages (offlinefähig), Server bleibt Apps Script. */
-var APP_VERSION = "42";
+var APP_VERSION = "43";
 /* V40 (07.12.2026, Schritt 4 von „ohne Trupp-Konten“; braucht Server V46): neues Schott direkt in der App anlegen – im Plan auf die Stelle tippen,
    der Server legt das Ticket über das Büro-Konto an. Geht auch ohne Netz über die Warteliste. Einzelheiten beim Abschnitt „V40“ weiter unten.
    Die Nummer 39 ist ausgelassen: So hieß der Stand „alle Schotts im Projekt“, der auf Florins Wort ruht und nicht in Betrieb ging. */
@@ -759,7 +759,7 @@ function pvRender(){
     // V40: neues Schott – Stelle tippen, kurz sagen was es ist, anlegen. Der Rest (Fotos, Angaben, FERTIG) läuft danach wie bei jedem Schott.
     K.className="pvk auf";
     var gesetzt=pv.ns.fp===cur.id&&pv.ns.x!==null;
-    K.appendChild(el("div",gesetzt?"l":"miss",(pv.ns.fuer?"#"+pv.ns.nr+" · ":"")+t(gesetzt?"nsNochmal":(pv.ns.fuer?"pinTipp":"nsTipp"))));
+    K.appendChild(el("div",gesetzt?"l":"miss",(pv.ns.fuer?"#"+pv.ns.nr+" · ":"")+t(gesetzt?"nsNochmal":(pv.ns.fuer?(pv.ns.mv?"pinMvTipp":"pinTipp"):"nsTipp"))));
     if(pv.ns.fuer){ // V42: Punkt für ein vorhandenes Schott ohne Punkt setzen
       var pgo=el("button","neu",t("pinGo")); pgo.disabled=!gesetzt; pgo.onclick=function(){ pgo.disabled=true; pinSetzen(cur); }; K.appendChild(pgo);
       var pab=el("button","linkbtn",t("nsAb")); pab.onclick=function(){ pv.ns=null; if(!pvPlaene(pr).length){ pvClose(); return; } pvRender(); }; K.appendChild(pab);
@@ -1108,13 +1108,15 @@ T.ro.pinFehlt="Lipsește punctul în plan. Pune-l aici, în aplicație."; T.de.p
 T.ro.pinBtn="Pune punctul în plan"; T.de.pinBtn="Punkt im Plan setzen";
 T.ro.pinGo="Salvează punctul"; T.de.pinGo="Punkt speichern";
 T.ro.pinTipp="Apasă pe plan exact unde este trecerea."; T.de.pinTipp="Tippe im Plan genau auf die Stelle des Schotts.";
+T.ro.pinMv="Mută punctul în plan"; T.de.pinMv="Punkt im Plan verschieben"; // V43
+T.ro.pinMvTipp="Apasă pe plan pe locul corect al trecerii."; T.de.pinMvTipp="Tippe im Plan auf die richtige Stelle des Schotts.";
 T.ro.pinOk="Punct salvat"; T.de.pinOk="Punkt gesetzt";
 function pinStart(pr,tk){ pvOpen(pr,pvEv(pr),true); if(pv.ns){ pv.ns.fuer=tk.id; pv.ns.nr=tk.nr; pvRender(); } }
 function pinSetzen(cur){
   var n=pv.ns, pr=pv.pr; if(!n||!n.fuer||n.x===null||!pr||!cur||n.fp!==cur.id) return;
   var tk=(pr.tickets||[]).filter(function(x){return x.id===n.fuer})[0]; if(!tk){ pv.ns=null; pvRender(); return; }
   var px=Math.max(1,Math.round(n.x*cur.w)), py=Math.max(1,Math.round(n.y*cur.h));
-  tqPush(pr,{id:tk.id},{action:"ticket",token:token,projekt:pr.id,ticket:tk.id,was:"pin",plan:cur.id,px:px,py:py}).then(function(ok){
+  tqPush(pr,{id:tk.id},{action:"ticket",token:token,projekt:pr.id,ticket:tk.id,was:"pin",plan:cur.id,px:px,py:py,verschieben:n.mv?1:0}).then(function(ok){
     if(!ok){ pvRender(); return; }
     tk.fpid=cur.id; tk.px=px; tk.py=py; tk.plan=true; // gleich zeigen; der Server bestätigt mit dem frischen Stand
     if(!(pr.plaene&&pr.plaene[cur.id])){ if(!pr.plaene) pr.plaene={}; pr.plaene[cur.id]={n:cur.n||"",u:cur.u,a:cur.a||"",w:cur.w,h:cur.h,ts:cur.ts||0,ow:cur.ow||0,oh:cur.oh||0}; }
@@ -1328,7 +1330,9 @@ function tkNode(pr, tk){
   else if(tk._neu){ // V40: in der App angelegt, noch nicht beim Büro – sagen, was schon geht, und wieder löschen können
     s1.appendChild(el("div","l",t("nsWartet")));
     var nwx=el("button","linkbtn",t("nsWeg")); nwx.onclick=function(){ nsLoeschen(tk.id); }; s1.appendChild(nwx);
-  } else if(pv.on){ /* V41: schon im Plan – kein Knopf */ }
+  } else if(pv.on){ /* V41: schon im Plan – kein Knopf „Im Plan zeigen“. V43: Punkt verschieben */
+    if(tk.fpid&&nsGeht(pr)&&!tqFuer(tk.id).some(function(q){return q.p&&q.p.was==="pin"})){ var pmv=el("button","linkbtn",t("pinMv")); pmv.onclick=function(e){ if(e) e.stopPropagation(); pv.ns={fp:null,x:null,y:null,name:"",fuer:tk.id,nr:tk.nr,mv:true}; pv.sel=null; pvRender(); }; s1.appendChild(pmv); }
+  }
   else if(tk.fpid&&pr.plaene&&pr.plaene[tk.fpid]){ var pa=el("button","planbtn",t("pPlanApp")); pa.onclick=function(e){ if(e) e.stopPropagation(); pvOpen(pr,pvEv(pr),false,tk); }; s1.appendChild(pa); } // V41: unser Plan statt Fieldwire (Florin 10.12.2026)
   else { var a=el("a","",t("pPlan")); a.href=tk.url; a.target="_blank"; a.rel="noopener"; s1.appendChild(a); }
   var alt=picsNode(tk.bilder,""); if(alt){ s1.appendChild(el("div","l",t("tkFotosAlt"))); s1.appendChild(alt); }

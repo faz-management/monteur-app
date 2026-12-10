@@ -3,8 +3,8 @@
    2. Hintergrund-Senden: wartende Stempel und Ticket-Eingaben werden gesendet,
       sobald wieder Netz da ist – auch wenn die App geschlossen ist (Background Sync).
    Doppelschutz: jede Eingabe hat eine feste ID (cid), der Server erkennt Wiederholungen. */
-var CACHE = "faz-v42";
-var HUELLE = ["./", "index.html", "app.js?v=42", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+var CACHE = "faz-v43";
+var HUELLE = ["./", "index.html", "app.js?v=43", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", function (e) {
   // V34: cache "reload" – die Dateien frisch vom Server holen, nicht aus dem Zwischenspeicher des Browsers (GitHub Pages hält 10 min).
