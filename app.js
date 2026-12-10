@@ -3,7 +3,7 @@
    ENDPOINT: Web-App-URL des Google-Apps-Script (endet auf /exec).
    Wird die Seite direkt aus Apps Script ausgeliefert, wird der Wert automatisch gesetzt. */
 /* V28 (18.11.2026): Oberfläche liegt auf GitHub Pages (offlinefähig), Server bleibt Apps Script. */
-var APP_VERSION = "41";
+var APP_VERSION = "42";
 /* V40 (07.12.2026, Schritt 4 von „ohne Trupp-Konten“; braucht Server V46): neues Schott direkt in der App anlegen – im Plan auf die Stelle tippen,
    der Server legt das Ticket über das Büro-Konto an. Geht auch ohne Netz über die Warteliste. Einzelheiten beim Abschnitt „V40“ weiter unten.
    Die Nummer 39 ist ausgelassen: So hieß der Stand „alle Schotts im Projekt“, der auf Florins Wort ruht und nicht in Betrieb ging. */
@@ -759,11 +759,16 @@ function pvRender(){
     // V40: neues Schott – Stelle tippen, kurz sagen was es ist, anlegen. Der Rest (Fotos, Angaben, FERTIG) läuft danach wie bei jedem Schott.
     K.className="pvk auf";
     var gesetzt=pv.ns.fp===cur.id&&pv.ns.x!==null;
-    K.appendChild(el("div",gesetzt?"l":"miss",t(gesetzt?"nsNochmal":"nsTipp")));
+    K.appendChild(el("div",gesetzt?"l":"miss",(pv.ns.fuer?"#"+pv.ns.nr+" · ":"")+t(gesetzt?"nsNochmal":(pv.ns.fuer?"pinTipp":"nsTipp"))));
+    if(pv.ns.fuer){ // V42: Punkt für ein vorhandenes Schott ohne Punkt setzen
+      var pgo=el("button","neu",t("pinGo")); pgo.disabled=!gesetzt; pgo.onclick=function(){ pgo.disabled=true; pinSetzen(cur); }; K.appendChild(pgo);
+      var pab=el("button","linkbtn",t("nsAb")); pab.onclick=function(){ pv.ns=null; if(!pvPlaene(pr).length){ pvClose(); return; } pvRender(); }; K.appendChild(pab);
+    } else {
     var nw=el("div","fi"); var nin=document.createElement("input"); nin.type="text"; nin.maxLength=80; nin.placeholder=t("nsName"); nin.value=pv.ns.name||""; nin.oninput=function(){ if(pv.ns) pv.ns.name=nin.value; };
     nw.appendChild(nin); K.appendChild(nw);
     var ngo=el("button","neu",t("nsGo")); ngo.disabled=!gesetzt; ngo.onclick=function(){ ngo.disabled=true; nsAnlegen(cur); }; K.appendChild(ngo);
     var nab=el("button","linkbtn",t("nsAb")); nab.onclick=function(){ pv.ns=null; if(!pvPlaene(pr).length){ pvClose(); return; } pvRender(); }; K.appendChild(nab);
+    }
   } else if(selTk){
     var zu=el("button","pvx","▼"); zu.onclick=function(){ pv.sel=null; pvRender(); }; K.appendChild(zu);
     K.appendChild(tkNode(pr,selTk)); K.className="pvk auf"; K.scrollTop=top;
@@ -1098,6 +1103,24 @@ function nsEinsetzen(){
     });
   }); }); });
 }
+/* V42 (10.12.2026, Florin): Schott ohne Punkt im Plan – der Monteur setzt den Punkt in der App statt in Fieldwire (Server ab V47). */
+T.ro.pinFehlt="Lipsește punctul în plan. Pune-l aici, în aplicație."; T.de.pinFehlt="Punkt im Plan fehlt. Hier in der App setzen.";
+T.ro.pinBtn="Pune punctul în plan"; T.de.pinBtn="Punkt im Plan setzen";
+T.ro.pinGo="Salvează punctul"; T.de.pinGo="Punkt speichern";
+T.ro.pinTipp="Apasă pe plan exact unde este trecerea."; T.de.pinTipp="Tippe im Plan genau auf die Stelle des Schotts.";
+T.ro.pinOk="Punct salvat"; T.de.pinOk="Punkt gesetzt";
+function pinStart(pr,tk){ pvOpen(pr,pvEv(pr),true); if(pv.ns){ pv.ns.fuer=tk.id; pv.ns.nr=tk.nr; pvRender(); } }
+function pinSetzen(cur){
+  var n=pv.ns, pr=pv.pr; if(!n||!n.fuer||n.x===null||!pr||!cur||n.fp!==cur.id) return;
+  var tk=(pr.tickets||[]).filter(function(x){return x.id===n.fuer})[0]; if(!tk){ pv.ns=null; pvRender(); return; }
+  var px=Math.max(1,Math.round(n.x*cur.w)), py=Math.max(1,Math.round(n.y*cur.h));
+  tqPush(pr,{id:tk.id},{action:"ticket",token:token,projekt:pr.id,ticket:tk.id,was:"pin",plan:cur.id,px:px,py:py}).then(function(ok){
+    if(!ok){ pvRender(); return; }
+    tk.fpid=cur.id; tk.px=px; tk.py=py; tk.plan=true; // gleich zeigen; der Server bestätigt mit dem frischen Stand
+    if(!(pr.plaene&&pr.plaene[cur.id])){ if(!pr.plaene) pr.plaene={}; pr.plaene[cur.id]={n:cur.n||"",u:cur.u,a:cur.a||"",w:cur.w,h:cur.h,ts:cur.ts||0,ow:cur.ow||0,oh:cur.oh||0}; }
+    pv.ns=null; pv.fp=cur.id; pv.sel=tk.id; pv.gezeigt=null; tkAuf[tk.id]=true; renderPlan(); show("ok",t("pinOk"));
+  });
+}
 function nsAnlegen(cur){
   var n=pv.ns, pr=pv.pr; if(!n||n.x===null||!pr||!cur||n.fp!==cur.id) return;
   var cid="n"+uid(), id="neu:"+cid;
@@ -1298,8 +1321,11 @@ function tkNode(pr, tk){
   if(tk.status&&["Offen","Zu Schotten","In Bearbeitung","Geschottet"].indexOf(tk.status)<0){ k.appendChild(el("div","miss",t("tkProblemDone")+" ("+fx(tk.status)+")")); return k; }
   // Schritt 1: hinfinden
   var s1=el("div","step"); s1.appendChild(el("div","sh","1 · "+t("tkS1")));
-  if(tk.plan===false) s1.appendChild(el("div","miss",t("tkKeinPin")));
-  if(tk._neu){ // V40: in der App angelegt, noch nicht beim Büro – sagen, was schon geht, und wieder löschen können
+  var pinApp=!tk._neu&&!pv.on&&(tk.plan===false||!tk.fpid)&&nsGeht(pr)&&!tqFuer(tk.id).some(function(q){return q.p&&q.p.was==="pin"}); // V42
+  if(pinApp) s1.appendChild(el("div","miss",t("pinFehlt")));
+  else if(tk.plan===false) s1.appendChild(el("div","miss",t("tkKeinPin")));
+  if(pinApp){ var pbn=el("button","planbtn",t("pinBtn")); pbn.onclick=function(e){ if(e) e.stopPropagation(); pinStart(pr,tk); }; s1.appendChild(pbn); }
+  else if(tk._neu){ // V40: in der App angelegt, noch nicht beim Büro – sagen, was schon geht, und wieder löschen können
     s1.appendChild(el("div","l",t("nsWartet")));
     var nwx=el("button","linkbtn",t("nsWeg")); nwx.onclick=function(){ nsLoeschen(tk.id); }; s1.appendChild(nwx);
   } else if(pv.on){ /* V41: schon im Plan – kein Knopf */ }
