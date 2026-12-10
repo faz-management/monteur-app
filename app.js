@@ -3,7 +3,7 @@
    ENDPOINT: Web-App-URL des Google-Apps-Script (endet auf /exec).
    Wird die Seite direkt aus Apps Script ausgeliefert, wird der Wert automatisch gesetzt. */
 /* V28 (18.11.2026): Oberfläche liegt auf GitHub Pages (offlinefähig), Server bleibt Apps Script. */
-var APP_VERSION = "40";
+var APP_VERSION = "41";
 /* V40 (07.12.2026, Schritt 4 von „ohne Trupp-Konten“; braucht Server V46): neues Schott direkt in der App anlegen – im Plan auf die Stelle tippen,
    der Server legt das Ticket über das Büro-Konto an. Geht auch ohne Netz über die Warteliste. Einzelheiten beim Abschnitt „V40“ weiter unten.
    Die Nummer 39 ist ausgelassen: So hieß der Stand „alle Schotts im Projekt“, der auf Florins Wort ruht und nicht in Betrieb ging. */
@@ -59,7 +59,7 @@ var T = {
       tabStempel:"Pontaj",tabAzi:"Azi",tabSapt:"Săptămâna",pNone:"Nimic planificat",pLoad:"Se încarcă planul…",
       pOffline:"Fără internet – ultimul plan salvat",pStand:"Actualizat la ",pReload:"Actualizează",pTomorrow:"Mâine",pToday:"Azi",
       pWith:"Cu: ",pRes:"cu rezervă",pOpen:"tichete deschise",pNoProj:"Fără proiect Fieldwire pentru acest termen",
-      pMore:"… și încă ",pPlan:"Plan (Fieldwire)",pNoName:"Acest telefon nu are nume pentru calendar. Vă rugăm contactați biroul.",
+      pMore:"… și încă ",pPlan:"Plan (Fieldwire)",pPlanApp:"Arată în plan",pNoName:"Acest telefon nu are nume pentru calendar. Vă rugăm contactați biroul.",
       pErr:"Planul nu a putut fi încărcat.",pRoom:"Camera ",pLevel:"Nivel ",pCarry:"reportat din ziua anterioară",tkS1:"Găsește trecerea",tkS2:"Foto înainte",tkS3:"Ce este de făcut",tkS4:"Date de completat",tkS5:"Foto după",tkS6:"Încheiere",tkFoto:"Fă o poză",tkFotoMehr:"Încă o poză",tkUpload:"Se trimite poza…",tkKeinePunkte:"Nicio listă de lucrări în tichet – întreabă biroul.",tkNichtBtn:"Nu s-a făcut",tkNicht:"Nu s-a făcut",tkNichtGrund:"De ce? Pe scurt (ex.: scară în loc de schelă)",tkNichtWeg:"Anulează",tkPunktNeu:"Ce ai mai făcut / observații",tkPunktAdd:"Adaugă punct",tkWaehlen:"– alege –",tkFehlt:"Lipsește:",tkUebernehmen:"Salvează datele",tkMatFrage:"Ce material ai folosit? Modifică doar ce nu este corect.",tkMatExtra:"Alt material / observații",tkMatOk:"Corect – trimite GATA",tkMatLeer:"Nu există estimare – scrie materialul folosit.",tkMatLaden:"Se calculează materialul…",tkFertig:"GATA",tkFertigFrage:"Trecerea este gata și totul este completat?",tkProblem:"Problemă",tkGrundText:"Scrie sau dictează care este problema",tkMelden:"Trimite la birou",tkNeu:"Trecere nouă găsită",tkNeuName:"Numărul # din Fieldwire",tkNeuGo:"Preia",tkNeuHinweis:"Mai întâi creează trecerea în aplicația Fieldwire, direct pe plan, la locul corect. Apoi introdu aici numărul # din Fieldwire.",tkNeuNicht:"Numărul nu a fost găsit în acest proiect.",tkMat:"Material pentru ",tkProblemFoto:"Poză (opțional, înainte de text)",tkKeinPin:"Lipsește pinul pe plan: pune-l în Fieldwire, apoi revino în aplicație.",tkDone:"Gata – trimis la birou",tkProblemDone:"Problemă trimisă la birou",tkVoll:"Memoria telefonului este plină. Încearcă din nou când ai internet.",tkNurOnline:"Pentru aceasta este nevoie de internet.",tkFotosAlt:"Poze existente",zuAlt:"Pontaj mai vechi de 24 de ore – nu a fost trimis. Anunță biroul.",tkWarte:"în așteptare: ",tkGalerie:"Poză din galerie",days:["Duminică","Luni","Marți","Miercuri","Joi","Vineri","Sâmbătă"],
       foot:"Locația se salvează doar în momentul apăsării unui buton, nu în restul timpului.",
       footNoGps:"Pentru acest telefon nu se salvează nicio locație.",
@@ -97,7 +97,7 @@ var T = {
       tabStempel:"Stempeln",tabAzi:"Heute",tabSapt:"Woche",pNone:"Nichts geplant",pLoad:"Plan wird geladen…",
       pOffline:"Kein Internet – letzter gespeicherter Plan",pStand:"Stand ",pReload:"Aktualisieren",pTomorrow:"Morgen",pToday:"Heute",
       pWith:"Mit: ",pRes:"mit Vorbehalt",pOpen:"offene Tickets",pNoProj:"Kein Fieldwire-Projekt zu diesem Termin",
-      pMore:"… und noch ",pPlan:"Plan (Fieldwire)",pNoName:"Für dieses Handy ist kein Kalendername hinterlegt. Bitte im Büro melden.",
+      pMore:"… und noch ",pPlan:"Plan (Fieldwire)",pPlanApp:"Im Plan zeigen",pNoName:"Für dieses Handy ist kein Kalendername hinterlegt. Bitte im Büro melden.",
       pErr:"Plan konnte nicht geladen werden.",pRoom:"Raum ",pLevel:"Ebene ",pCarry:"vom Vortag übertragen",tkS1:"Schott finden",tkS2:"Foto vorher",tkS3:"Was zu tun ist",tkS4:"Angaben eintragen",tkS5:"Foto nachher",tkS6:"Abschluss",tkFoto:"Foto machen",tkFotoMehr:"Noch ein Foto",tkUpload:"Foto wird gesendet…",tkKeinePunkte:"Keine Arbeitsliste im Ticket – bitte im Büro fragen.",tkNichtBtn:"nicht gemacht",tkNicht:"Nicht gemacht",tkNichtGrund:"Warum? Kurz (z. B. Leiter statt Gerüst)",tkNichtWeg:"Zurücknehmen",tkPunktNeu:"Was noch gemacht wurde / Bemerkung",tkPunktAdd:"Punkt hinzufügen",tkWaehlen:"– wählen –",tkFehlt:"Es fehlt:",tkUebernehmen:"Angaben übernehmen",tkMatFrage:"Welches Material hast du verbraucht? Nur ändern, was nicht stimmt.",tkMatExtra:"Weiteres Material / Bemerkung",tkMatOk:"Passt – FERTIG melden",tkMatLeer:"Keine Schätzung – bitte verbrauchtes Material eintragen.",tkMatLaden:"Material wird berechnet…",tkFertig:"FERTIG",tkFertigFrage:"Ist das Schott fertig und alles eingetragen?",tkProblem:"Problem",tkGrundText:"Problem eintippen oder diktieren",tkMelden:"Ans Büro melden",tkNeu:"Neues Schott gefunden",tkNeuName:"#-Nummer aus Fieldwire",tkNeuGo:"Übernehmen",tkNeuHinweis:"Zuerst in der Fieldwire-App das Schott direkt auf dem Plan an der richtigen Stelle anlegen. Dann hier die #-Nummer aus Fieldwire eingeben.",tkNeuNicht:"Nummer in diesem Projekt nicht gefunden.",tkMat:"Material für ",tkProblemFoto:"Foto (freiwillig, vor dem Text)",tkKeinPin:"Pin im Plan fehlt: in Fieldwire setzen, dann zurück in die App.",tkDone:"Fertig – ans Büro gemeldet",tkProblemDone:"Problem ans Büro gemeldet",tkVoll:"Handyspeicher voll. Bei Internet erneut versuchen.",tkNurOnline:"Dafür ist Internet nötig.",tkFotosAlt:"Vorhandene Fotos",zuAlt:"Stempelung älter als 24 Stunden – nicht gesendet. Bitte im Büro melden.",tkWarte:"wartet: ",tkGalerie:"Foto aus der Galerie",days:["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"],
       foot:"Der Standort wird nur im Moment des Knopfdrucks gespeichert, sonst nie.",
       footNoGps:"Für dieses Handy wird kein Standort gespeichert.",
@@ -587,10 +587,12 @@ function pvProj(){
   tage.forEach(function(tag){ if(!tag||!tag.termine) return; tag.termine.forEach(function(ev){ (ev.projekte||[]).forEach(function(pr){ if(pr===pv.pr) hit=pr; if(!erst&&pr.id===pv.prId) erst=pr; }); }); });
   return hit||erst;
 }
-function pvOpen(pr,ev,neuSchott){
+function pvEv(pr){ var hit=null; var tage=[plan&&plan.azi, plan&&plan.maine]; Object.keys(tagDetail||{}).forEach(function(k){ tage.push(tagDetail[k]); }); tage.forEach(function(tag){ if(!tag||!tag.termine) return; tag.termine.forEach(function(ev){ (ev.projekte||[]).forEach(function(p2){ if(p2===pr&&!hit) hit=ev; }); }); }); return hit; } // V41
+function pvOpen(pr,ev,neuSchott,zeigTk){
   pv.on=true; pv.pr=pr; pv.prId=pr.id; pv.sel=null; pv.z=1; pv.key="";
   pv.terme=(ev&&ev.terme)||[]; pv.ns=neuSchott?{fp:null,x:null,y:null,name:""}:null; // V40: ns = „neues Schott setzen“ läuft
   var fps=pvPlaene(pr,!!pv.ns); pv.fp=fps.length?fps[0].id:null;
+  if(zeigTk&&fps.some(function(f){return f.id===zeigTk.fpid})){ pv.fp=zeigTk.fpid; pv.sel=zeigTk.id; tkAuf[zeigTk.id]=true; pv.gezeigt=null; } // V41: „Im Plan zeigen“ öffnet unseren Plan an diesem Schott
   try{ history.pushState({pv:1},""); }catch(e){}
   pvRender();
 }
@@ -1300,7 +1302,9 @@ function tkNode(pr, tk){
   if(tk._neu){ // V40: in der App angelegt, noch nicht beim Büro – sagen, was schon geht, und wieder löschen können
     s1.appendChild(el("div","l",t("nsWartet")));
     var nwx=el("button","linkbtn",t("nsWeg")); nwx.onclick=function(){ nsLoeschen(tk.id); }; s1.appendChild(nwx);
-  } else { var a=el("a","",t("pPlan")); a.href=tk.url; a.target="_blank"; a.rel="noopener"; s1.appendChild(a); }
+  } else if(pv.on){ /* V41: schon im Plan – kein Knopf */ }
+  else if(tk.fpid&&pr.plaene&&pr.plaene[tk.fpid]){ var pa=el("button","planbtn",t("pPlanApp")); pa.onclick=function(e){ if(e) e.stopPropagation(); pvOpen(pr,pvEv(pr),false,tk); }; s1.appendChild(pa); } // V41: unser Plan statt Fieldwire (Florin 10.12.2026)
+  else { var a=el("a","",t("pPlan")); a.href=tk.url; a.target="_blank"; a.rel="noopener"; s1.appendChild(a); }
   var alt=picsNode(tk.bilder,""); if(alt){ s1.appendChild(el("div","l",t("tkFotosAlt"))); s1.appendChild(alt); }
   k.appendChild(s1);
   if(done) k.appendChild(el("div","okline","✓ "+t("tkDone"))); // Nachbearbeitung am selben Tag: Fotos, Punkte, Felder bleiben offen (Florin 31.10.2026)
