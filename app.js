@@ -3,7 +3,22 @@
    ENDPOINT: Web-App-URL des Google-Apps-Script (endet auf /exec).
    Wird die Seite direkt aus Apps Script ausgeliefert, wird der Wert automatisch gesetzt. */
 /* V28 (18.11.2026): Oberfläche liegt auf GitHub Pages (offlinefähig), Server bleibt Apps Script. */
-var APP_VERSION = "44";
+var APP_VERSION = "45";
+/* V45 (16.12.2026; Wunsch Pati seit 21.11.2026, Florin 16.12.2026: „Da gebe ich Pati recht.“; braucht Server V51):
+   Steht im Ticketnamen nur eine TERM-Nummer und keine Schottnummer (BDS, DBWB, RLT …), fragt die App vor GATA die Nummer vom Schild ab (Pflicht).
+   Die Nummer muss die FMG-Form haben (z. B. 114.04-BDS-03.00017, 111.02-RLT-02.44-GM0001), sonst lehnt die App freundlich ab.
+   Der Server schreibt sie hinten an den Ticketnamen („TERM-577 / 111.02-BDS-02.01247“). Tickets mit Schottnummer bleiben, wie sie sind.
+   Kein Schild da: PROBLEM melden. Dieselbe Prüfung steht im Server (schildNorm_). */
+var SCHILD_TEXT="Schottnummer vom Schild";
+function schildFehlt(name){ return /^\s*TERM[\s\-.:]*\d+[\s.\-\/,]*$/i.test(String(name||"")); }
+function schildNorm(s){
+  var x=String(s||"").toUpperCase().replace(/[\u2010-\u2015]/g,"-").replace(/\s+/g,"").replace(/,/g,".");
+  var m=x.match(/^(\d{3})[.\-](\d{2})[.\-]*([A-Z]{2,5})[.\-]+([0-9A-Z]{2})[.\-]+(\d{3,5})$/);
+  if(m){ if(/^(BDS|BSD|DBWB)$/.test(m[3])&&m[5].length!==5) return ""; return m[1]+"."+m[2]+"-"+m[3]+"-"+m[4]+"."+m[5]; }
+  m=x.match(/^(\d{3})[.\-](\d{2})[.\-]*([A-Z]{2,5})[.\-]+([0-9A-Z]{2})[.\-](\d{2})[.\-]?([A-Z0-9]{2}\d{3,5})$/);
+  if(m) return m[1]+"."+m[2]+"-"+m[3]+"-"+m[4]+"."+m[5]+"-"+m[6];
+  return "";
+}var schEing={}; // getippte Nummer je Schott (übersteht das Neuzeichnen)
 /* V40 (07.12.2026, Schritt 4 von „ohne Trupp-Konten“; braucht Server V46): neues Schott direkt in der App anlegen – im Plan auf die Stelle tippen,
    der Server legt das Ticket über das Büro-Konto an. Geht auch ohne Netz über die Warteliste. Einzelheiten beim Abschnitt „V40“ weiter unten.
    Die Nummer 39 ist ausgelassen: So hieß der Stand „alle Schotts im Projekt“, der auf Florins Wort ruht und nicht in Betrieb ging. */
@@ -134,6 +149,7 @@ var WB={
  "maße":"Dimensiuni","foto vorher":"Foto înainte","foto nachher":"Foto după","felder nicht geladen – actualizează":"Câmpurile nu s-au încărcat – apasă Actualizează",
  "massiv wand":"Perete masiv","massivwand":"Perete masiv","leichte trennwand":"Perete ușor (gips-carton)","doden/decke":"Podea/tavan","boden/decke":"Podea/tavan","decke":"Tavan","boden":"Podea","wand":"Perete",
  "neuerstellung":"Execuție nouă","reparatur":"Reparație","neu":"Nou","rep.":"Reparație","rauchdicht":"Etanș la fum","schallschott":"Trecere fonică (Schallschott)",
+ "schottnummer vom schild":"Numărul de pe plăcuță",
  "checkpunkt nicht lesbar":"Punctul nu a putut fi citit","fieldwire-details nicht geladen":"Detaliile din Fieldwire nu s-au încărcat"
 };
 function fx(s){
@@ -294,7 +310,7 @@ function show(kind,text){var m=$("msg");m.className="msg "+kind;m.textContent=te
 /* V34: Antworten des Servers richtig einordnen. Vorher hieß jeder Fehler „Fără conexiune la internet“, und in der Warteschlange
    wurde auch ein Eintrag, den der Server nie annehmen kann (z. B. Text in einem Zahlenfeld), endlos wiederholt – alles dahinter blieb liegen. */
 // „format“ und „server“ stehen bewusst NICHT hier: Server bis V35 meldete jede Ausnahme (z. B. Zeitüberschreitung der Tabelle) als „format“ → vorübergehend.
-var FEST={zahl:1,"null":1,daten:1,aktion:1,nummer:1,nicht_gefunden:1,status_fehlt:1,als:1,aufsicht:1};
+var FEST={zahl:1,"null":1,daten:1,aktion:1,nummer:1,nicht_gefunden:1,status_fehlt:1,als:1,aufsicht:1,schild:1};
 function istFest(r){
   if(!r||r.ok) return false;
   if(FEST[r.error]) return true;
@@ -304,6 +320,7 @@ function istFest(r){
 function fehlerText(r){
   if(r&&r.error==="zahl") return t("eZahl")+fx(r.msg||"");
   if(r&&r.error==="null") return t("eMassNull")+fx(r.msg||"");
+  if(r&&r.error==="schild") return t("schFalsch")+(r.msg?" ("+r.msg+")":"");
   if(istFest(r)) return t("eFest")+fx(r.msg||r.error||"")+"."+t("eFest2");
   return t("eSrv")+(r&&(r.msg||r.error)?" ("+fx(r.msg||r.error)+")":"");
 }
@@ -826,6 +843,15 @@ T.ro.pkFoto="Poze "; T.de.pkFoto="Fotos ";
 T.ro.pkErr="Nu s-a putut încărca tot. Încearcă din nou cu internet bun."; T.de.pkErr="Nicht alles geladen. Bitte mit gutem Internet noch einmal.";
 T.ro.pkNet="Fără internet – încarcă dimineața în birou."; T.de.pkNet="Kein Internet – bitte morgens im Büro laden.";
 T.ro.pkAlt="Serverul nu știe încă asta. Spune la birou."; T.de.pkAlt="Der Server kann das noch nicht. Bitte im Büro melden.";
+/* V45: Schottnummer vom Schild */
+T.ro.schTitel="Numărul de pe plăcuță (obligatoriu)"; T.de.schTitel="Nummer vom Schild (Pflicht)";
+T.ro.schHin="În tichet este doar numărul TERM. Scrie numărul de pe plăcuța trecerii, ex. 114.04-BDS-03.00017. Fără plăcuță? Apasă PROBLEMĂ.";
+T.de.schHin="Im Ticket steht nur die TERM-Nummer. Schreib die Nummer vom Schild am Schott, z. B. 114.04-BDS-03.00017. Kein Schild? PROBLEM drücken.";
+T.ro.schPh="ex. 114.04-BDS-03.00017"; T.de.schPh="z. B. 114.04-BDS-03.00017";
+T.ro.schFalsch="Numărul nu are forma corectă. Verifică plăcuța și scrie-l ca în exemplu: 114.04-BDS-03.00017 sau 111.02-RLT-02.44-GM0001.";
+T.de.schFalsch="Die Nummer hat nicht die richtige Form. Bitte am Schild prüfen und wie im Beispiel schreiben: 114.04-BDS-03.00017 oder 111.02-RLT-02.44-GM0001.";
+T.ro.schFrage="Numărul de pe plăcuță este corect? → "; T.de.schFrage="Stimmt die Nummer vom Schild? → ";
+T.ro.schOk="Salvează numărul"; T.de.schOk="Nummer speichern";
 var pk={meta:{},busy:false,lauf:"",fehler:"",foto:null,da:false};
 try{ pk.foto=JSON.parse(localStorage.getItem("faz_pkf")||"null"); }catch(e){ pk.foto=null; }
 function pkKurz(u){ var h=5381,s=String(u); for(var i=0;i<s.length;i++) h=((h*33)^s.charCodeAt(i))>>>0; return h.toString(36)+"."+s.length; } // kurze Kennung einer Foto-Adresse (die Adresse selbst wird nicht abgelegt)
@@ -982,6 +1008,7 @@ function tqDel(id){ return idb().then(function(db){ return new Promise(function(
 function tqPush(pr,tk,payload){
   if(!payload.cid) payload.cid="t"+uid();
   if(payload.als===undefined) payload.als=ALS||""; // "" = eigene Ansicht, auch wenn später ein anderer Monteur gewählt wird
+  payload.v=APP_VERSION; // V45: auch Einträge, die der Service Worker im Hintergrund sendet, tragen die App-Version (Schottnummer-Pflicht ab V45)
   if(!payload.zeit) payload.zeit=Date.now(); // V34: Zeitpunkt der Eingabe am Handy – der Server (ab V36) nimmt ihn für Foto, Problem und Material statt der Sendezeit
   var jetzt=Date.now(); tqPush._ts=Math.max(jetzt,(tqPush._ts||0)+1); // streng aufsteigend: die Reihenfolge je Ticket bleibt eindeutig
   var item={id:payload.cid,ts:tqPush._ts,pr:pr.id,tk:tk.id,p:payload};
@@ -1168,7 +1195,9 @@ function tkEff(tk){
     else if(p.was==="feld"){ var f=e.offen.filter(function(x){return x.id===p.feld})[0]; e.offen=e.offen.filter(function(x){return x.id!==p.feld}); if(f) drop(f.name); }
     else if(p.was==="foto"){ if(p.art==="nachher"){e.fotos.nachher++;drop("Foto nachher")} else {e.fotos.vorher++;drop("Foto vorher")} e.bilder.push({u:p.b64,f:p.b64,a:p.art==="nachher"?"n":"v",_p:true}); }
     else if(p.was==="status"){ e._status=p.status; }
+    else if(p.was==="schild"&&schildFehlt(e.name)){ e.name=String(e.name||"").replace(/[\s.\-\/,:]+$/,"").trim()+" / "+p.nr; e.schild=false; e._schildQ=true; } // V45: Nummer wartet aufs Senden
   });
+  if(!schildFehlt(e.name)) drop(SCHILD_TEXT);
   var hatBH=!e.offen.some(function(x){return /breite|höhe|hoehe|duchbruch|durchbruch|durchmesser/i.test(x.name)});
   if(hatBH){ drop("Maße"); } // kein Durchmesser mehr, immer Breite x Höhe (01.11.2026)
   var op=e.punkte.filter(function(x){return x.s===0&&!istInfo(x.n)}).length;
@@ -1459,9 +1488,28 @@ if(offenF.some(function(f){return /breite|höhe|hoehe/i.test(f.name)})) s4.appen
     k.appendChild(sN); return k;
   }
   var s6=el("div","step"); s6.appendChild(el("div","sh","6 · "+t("tkS6")));
-  if(tk.fehlt&&tk.fehlt.length) s6.appendChild(el("div","miss",t("tkFehlt")+" "+tk.fehlt.map(fx).join(", ")));
+  // V45: Nummer vom Schild ist Pflicht, wenn im Ticketnamen nur die TERM-Nummer steht (gilt auch, falls der Server es noch nicht meldet)
+  var schFehlt=schildFehlt(tk.name), fehlt6=(tk.fehlt||[]).slice();
+  if(schFehlt&&fehlt6.indexOf(SCHILD_TEXT)<0) fehlt6.push(SCHILD_TEXT);
+  if(!schFehlt) fehlt6=fehlt6.filter(function(x){ return x!==SCHILD_TEXT; });
+  if(fehlt6.length) s6.appendChild(el("div","miss",t("tkFehlt")+" "+fehlt6.map(fx).join(", ")));
+  if(schFehlt){
+    var sb=el("div","probbox"); sb.style.border="2px solid #f9a825";
+    sb.appendChild(el("div","sh",t("schTitel")));
+    sb.appendChild(el("div","l",t("schHin")));
+    var sw=el("div","fi"); var si=document.createElement("input"); si.type="text"; si.maxLength=40; si.placeholder=t("schPh");
+    si.autocapitalize="characters"; si.autocomplete="off"; si.spellcheck=false; si.value=schEing[tk.id]||"";
+    si.oninput=function(){ schEing[tk.id]=si.value; si.style.borderColor=""; };
+    var sok=el("button","sv",t("schOk"));
+    sok.onclick=function(){
+      var n=schildNorm(si.value);
+      if(!n){ si.style.borderColor="#c62828"; show("err",t("schFalsch")); try{ si.focus(); }catch(e){} return; }
+      ask(t("schFrage")+n).then(function(y){ if(!y) return; delete schEing[tk.id]; tkSend(pr,tk,{was:"schild",nr:n},sok); });
+    };
+    sw.appendChild(si); sw.appendChild(sok); sb.appendChild(sw); s6.appendChild(sb);
+  }
   var row6=el("div","row6");
-  var bf=el("button","fin",t("tkFertig")); bf.disabled=!tk.fertigMoeglich;
+  var bf=el("button","fin",t("tkFertig")); bf.disabled=!tk.fertigMoeglich||schFehlt;
   bf.onclick=function(){ ask(t("tkFertigFrage")).then(function(y){ if(!y) return;
     // Material bei FERTIG (Anja 28.10.2026): Schätzung zeigen, Monteur ändert nur, was nicht stimmt.
     // V34: Die Abfrage kommt IMMER. Vorher wurde sie ohne Netz und immer dann übersprungen, wenn noch etwas wartete –
