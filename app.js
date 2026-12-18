@@ -3,7 +3,7 @@
    ENDPOINT: Web-App-URL des Google-Apps-Script (endet auf /exec).
    Wird die Seite direkt aus Apps Script ausgeliefert, wird der Wert automatisch gesetzt. */
 /* V28 (18.11.2026): Oberfläche liegt auf GitHub Pages (offlinefähig), Server bleibt Apps Script. */
-var APP_VERSION = "45";
+var APP_VERSION = "46";
 /* V45 (16.12.2026; Wunsch Pati seit 21.11.2026, Florin 16.12.2026: „Da gebe ich Pati recht.“; braucht Server V51):
    Steht im Ticketnamen nur eine TERM-Nummer und keine Schottnummer (BDS, DBWB, RLT …), fragt die App vor GATA die Nummer vom Schild ab (Pflicht).
    Die Nummer muss die FMG-Form haben (z. B. 114.04-BDS-03.00017, 111.02-RLT-02.44-GM0001), sonst lehnt die App freundlich ab.
@@ -11,6 +11,11 @@ var APP_VERSION = "45";
    Kein Schild da: PROBLEM melden. Dieselbe Prüfung steht im Server (schildNorm_). */
 var SCHILD_TEXT="Schottnummer vom Schild";
 function schildFehlt(name){ return /^\s*TERM[\s\-.:]*\d+[\s.\-\/,]*$/i.test(String(name||"")); }
+/* V46: Tickets ganz ohne Schottnummer (Textname oder leer) bekommen das Feld freiwillig – nur in Projekten, in denen andere Tickets Schottnummern tragen. Gleich im Server (SCHILD_DA_RE, schildName_). */
+var SCHILD_DA_RE=/\d{3}[.\-]\d{2}[.\-]*[A-Z]{2,5}[.\-]+[0-9A-Z]{2}[.\-]+[0-9A-Z]/i;
+function schildDa(name){ return SCHILD_DA_RE.test(String(name||"")); }
+function schildName(alt,sn){ var a=String(alt||"").replace(/[\s.\-\/,:]+$/,"").trim(); return a?a+" / "+sn:sn; }
+function schildOpt(pr,tk){ var n=String(tk&&tk.name||""); if(schildFehlt(n)||schildDa(n)||/^\s*(Info|Petri|Pati|Simo|Florin|B(ü|ue)ro)\s*:/i.test(n)) return false; return (pr&&pr.tickets||[]).some(function(x){ return x&&x.id!==tk.id&&schildDa(x.name); }); }
 function schildNorm(s){
   var x=String(s||"").toUpperCase().replace(/[\u2010-\u2015]/g,"-").replace(/\s+/g,"").replace(/,/g,".");
   var m=x.match(/^(\d{3})[.\-](\d{2})[.\-]*([A-Z]{2,5})[.\-]+([0-9A-Z]{2})[.\-]+(\d{3,5})$/);
@@ -63,7 +68,7 @@ var T = {
       invalid:"Telefonul nu este activat. Vă rugăm contactați biroul.",
       pending:"în așteptare",
       tabAuf:"Montatori",aufTitle:"Alege montatorul",aufStamp:"Pontajul merge doar pe contul tău. Întâi înapoi la Montatori.",aufView:"Vizualizare: ",aufQueue:"Întâi se trimit datele în așteptare.",
-      pvBtn:"🗺 Plan cu toate trecerile",pvHint:"Apasă pe un punct ca să lucrezi la trecere.",pvOhne:"Fără pin pe plan: ",pvErr:"Planul nu s-a încărcat (internet slab?). Punctele funcționează oricum.",pAlt:"Plan vechi din ",pAltHin:"Apasă „Actualizează” (cu internet).",pvZu:"Închide",pvRetry:"Încarcă din nou planul",pvLade:"Se încarcă planul…",pvListe:"Toate trecerile de pe acest plan:",
+      pvBtn:"🗺 Plan cu toate trecerile",pvHint:"Apasă pe un punct ca să lucrezi la trecere.",pvOhne:"Fără pin pe plan: ",pvErr:"Planul nu s-a încărcat (internet slab?). Punctele funcționează oricum.",pAlt:"Plan vechi din ",pAltHin:"Apasă „Actualizează” (cu internet).",pvZu:"Închide",pvRetry:"Încarcă din nou planul",pvLade:"Se încarcă planul…",pvListe:"Toate trecerile de pe acest plan:",pvWahl:"Aici sunt mai multe treceri una peste alta. La care lucrezi?",tkFehl:"Trecerea nu se poate afișa. Apasă „Actualizează” sau sună la birou.",
       eSrv:"Serverul încă nu a salvat. Datele rămân pe telefon și se trimit din nou automat – nu le scrie a doua oară.",eZahl:"Aici se scriu doar cifre: ",eFest:"NU s-a salvat: ",eFest2:" Scrie din nou sau trimite-i Claudiei un mesaj.",eWeg:"Am înțeles",
       eFoto:"Poza nu a putut fi citită. Te rog, fă poza încă o dată.",eNochmal:"Serverul nu a răspuns corect. Apasă din nou peste un minut.",
       tkHaengt:"Date care nu se pot trimite de mult timp: ",tkVerwerfen:"Șterge din așteptare",tkVerwerfenFrage:"Sigur ștergi aceste date din așteptare? Nu se mai trimit la birou. Anunț-o pe Claudia.",
@@ -101,7 +106,7 @@ var T = {
       invalid:"Dieses Handy ist nicht freigeschaltet. Bitte im Büro melden.",
       pending:"wartet",
       tabAuf:"Monteure",aufTitle:"Monteur wählen",aufStamp:"Stempeln geht nur für dich selbst. Erst zurück zu Monteure.",aufView:"Ansicht: ",aufQueue:"Erst werden wartende Daten gesendet.",
-      pvBtn:"🗺 Plan mit allen Schotts",pvHint:"Auf einen Punkt tippen, um das Schott zu bearbeiten.",pvOhne:"Ohne Pin im Plan: ",pvErr:"Plan nicht geladen (schwaches Internet?). Die Punkte gehen trotzdem.",pAlt:"Alter Plan vom ",pAltHin:"Bitte „Aktualisieren“ tippen (mit Internet).",pvZu:"Schließen",pvRetry:"Plan nochmal laden",pvLade:"Plan wird geladen…",pvListe:"Alle Schotts auf diesem Plan:",
+      pvBtn:"🗺 Plan mit allen Schotts",pvHint:"Auf einen Punkt tippen, um das Schott zu bearbeiten.",pvOhne:"Ohne Pin im Plan: ",pvErr:"Plan nicht geladen (schwaches Internet?). Die Punkte gehen trotzdem.",pAlt:"Alter Plan vom ",pAltHin:"Bitte „Aktualisieren“ tippen (mit Internet).",pvZu:"Schließen",pvRetry:"Plan nochmal laden",pvLade:"Plan wird geladen…",pvListe:"Alle Schotts auf diesem Plan:",pvWahl:"Hier liegen mehrere Schotts übereinander. Welches bearbeitest du?",tkFehl:"Dieses Schott lässt sich nicht anzeigen. Bitte „Aktualisieren“ tippen oder im Büro anrufen.",
       eSrv:"Der Server hat noch nicht gespeichert. Die Eingabe bleibt im Handy und wird automatisch nochmal gesendet – nicht doppelt eintragen.",eZahl:"Hier gehen nur Zahlen: ",eFest:"NICHT gespeichert: ",eFest2:" Bitte nochmal eintragen oder Claudia schreiben.",eWeg:"Verstanden",
       eFoto:"Das Foto konnte nicht gelesen werden. Bitte das Foto noch einmal machen.",eNochmal:"Der Server hat nicht richtig geantwortet. Bitte in einer Minute noch einmal tippen.",
       tkHaengt:"Gehen seit Langem nicht durch: ",tkVerwerfen:"Aus der Warteliste löschen",tkVerwerfenFrage:"Diese Einträge wirklich aus der Warteliste löschen? Sie gehen dann nicht ans Büro. Bitte Claudia Bescheid geben.",
@@ -232,7 +237,7 @@ function punktText(n){
   var e = location.hash.match(/[#&]e=(live|test)/);
   if(e) ls("faz_ep", e[1]);
   var neu = m ? m[1] : (window.__TOKEN__ || null);
-  if(neu && neu !== ls("faz_token")){ ls("faz_token", neu); ls("faz_info", null); ls("faz_plan", null); }
+  if(neu && neu !== ls("faz_token")){ ls("faz_token", neu); ls("faz_info", null); ls("faz_plan", null); try{ indexedDB.open("faz_tq",2).onsuccess=function(ev){ try{ ev.target.result.transaction("kv","readwrite").objectStore("kv").delete("plan"); }catch(x){} }; }catch(e){} } // V46: auch den Plan in IndexedDB
   token = ls("faz_token");
   ENDPOINT = EPS[ls("faz_ep")||"live"] || EPS.live;
   if(m || e){ try{ history.replaceState(null, "", location.pathname); }catch(x){} } // Token nicht in der Adresszeile lassen
@@ -342,7 +347,8 @@ function send(payload){
     return new Promise(function(res,rej){google.script.run.withSuccessHandler(res).withFailureHandler(rej).api(payload)});
   }
   var ctl = window.AbortController ? new AbortController() : null;
-  var tm = setTimeout(function(){ if(ctl) ctl.abort(); }, payload.was==="foto" ? 90000 : 45000);
+  // V46: kleine Schott-Eingaben (Haken, Felder, Punkte, Schild) warten höchstens 25 s, dann gehen sie in die Warteschlange (bei „Netz da, aber nichts geht“ hing der Knopf vorher 45 s)
+  var tm = setTimeout(function(){ if(ctl) ctl.abort(); }, payload.was==="foto" ? 90000 : (payload.action==="ticket"&&/^(haken|feld|nicht|punkt|schild)$/.test(payload.was||"") ? 25000 : 45000));
   return fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload),redirect:"follow",signal:ctl?ctl.signal:undefined})
     .then(function(r){ if(!r.ok){ clearTimeout(tm); throw new Error("http "+r.status); }
             // V34: Zeitlimit gilt bis zum Ende der Antwort (vorher nur bis zum Antwortkopf – hing der Rest, blieb das Senden stehen)
@@ -457,6 +463,24 @@ $("sSave").onclick=function(){
 
 /* ===== Reiter Azi / Săptămâna (Plan, nur lesend) ===== */
 var plan=null; try{plan=JSON.parse(ls("faz_plan")||"null")}catch(e){plan=null}
+/* V46: Der Tagesplan liegt zusätzlich in IndexedDB. Große Pläne (Pro7 mit 200 Schotts) passen nicht sicher in den kleinen Speicher (localStorage, ~5 MB):
+   ls() schluckte den Fehler, nach einem Neustart ohne Netz war kein Plan da (Bogdi 16.12.2026: „aplicația FAZ nu funcționează fără internet“). */
+function planSpeichern(){
+  if(!plan) return;
+  plan._als=ALS||"";
+  var j=""; try{ j=JSON.stringify(plan); }catch(e){ return; }
+  try{ localStorage.setItem("faz_plan",j); }catch(e){ try{ localStorage.removeItem("faz_plan"); }catch(x){} } // passt nicht: alten Plan dort weg, IndexedDB hat den neuen
+  idbPut("kv",j,"plan");
+}
+function planWeg(){ ls("faz_plan",null); idbDel("kv","plan"); }
+function planAusIdb(){
+  return idb().then(function(db){ return new Promise(function(res){ try{ var rq=db.transaction("kv").objectStore("kv").get("plan"); rq.onsuccess=function(){ res(rq.result||null); }; rq.onerror=function(){ res(null); }; }catch(e){ res(null); } }); }).catch(function(){ return null; })
+  .then(function(j){
+    if(!j) return; var p=null; try{ p=JSON.parse(j); }catch(e){ return; }
+    if(!p||(p._als||"")!==(ALS||"")) return;
+    if(!plan||(p._t||0)>(plan._t||0)){ var off=!plan||plan._offline; plan=p; if(off) plan._offline=true; try{ renderPlan(); }catch(e){} }
+  });
+}
 var tagDetail={}; // Wochenansicht: Tag antippen zeigt Schotts und Material im Voraus (Anja, 28.10.2026)
 var planBusy=false;
 function showPane(p){
@@ -497,7 +521,7 @@ function evNode(ev,withTickets){
         var go=el("button","neu",t("tkNeuGo"));
         go.onclick=function(){ if(navigator.onLine===false){ show("err",t("tkNurOnline")); return; } go.disabled=true;
           if(!ni.value.trim()){ go.disabled=false; return; } send({action:"ticket",token:token,projekt:pr.id,was:"neu",terme:(ev.terme||[]),nr:ni.value.trim(),cid:"n"+uid()}).then(function(r){
-            if(r&&r.ok&&r.ticket){ pr.tickets=pr.tickets.filter(function(x){return x.id!==r.ticket.id}); pr.tickets.push(r.ticket); pr.gesamt=(pr.gesamt||0)+1; ls("faz_plan",JSON.stringify(plan)); renderPlan(); show("ok",t("saved")); }
+            if(r&&r.ok&&r.ticket){ pr.tickets=pr.tickets.filter(function(x){return x.id!==r.ticket.id}); pr.tickets.push(r.ticket); pr.gesamt=(pr.gesamt||0)+1; planSpeichern(); renderPlan(); show("ok",t("saved")); }
             else if(r&&r.ok){ show("ok",t("saved")); if(plan) plan._t=0; loadPlan(true); } // V34: übernommen, Stand kam nicht mit → Plan frisch laden
             else { go.disabled=false; show("err",(r&&(r.error==="nicht_gefunden"||r.error==="nummer"))?t("tkNeuNicht")+(r.msg?" ("+r.msg+")":""):(istFest(r)?fehlerText(r):t("eNochmal")+(r&&(r.msg||r.error)?" ("+(r.msg||r.error)+")":""))); } // V34: Serverfehler nicht mehr als „kein Internet“ melden; „Neues Schott“ wird nicht von selbst wiederholt
           }).catch(function(){ go.disabled=false; show("err",t("eNet")); });
@@ -694,7 +718,7 @@ function pvRender(){
   var key=pr.id+"|"+cur.id+"|"+lang+(pv.ns?"|ns":"");
   var neu=false;
   if(pv.key!==key){
-    neu=true; pv.key=key; pv.z=1; pv.gezeigt=null; pv.scharf=null; pv.bild=""; box.innerHTML=""; box.className="on";
+    neu=true; pv.key=key; pv.z=1; pv.gezeigt=null; pv.wahl=null; pv.scharf=null; pv.bild=""; box.innerHTML=""; box.className="on";
     var h=el("div","pvh"); h.appendChild(el("div","ti",pr.name));
     var zm=el("button","","−"); zm.onclick=function(){ pvZoom(pv.z/2); }; h.appendChild(zm);
     var zp=el("button","","+"); zp.onclick=function(){ pvZoom(pv.z*2); }; h.appendChild(zp);
@@ -765,7 +789,15 @@ function pvRender(){
     var b=el("button","pin "+pvFarbe(tk)+(pv.sel===tk.id?" sel":""),(tk.status==="Geschottet"||tk._status==="fertig"?"✓":"")+tk.nr);
     b.style.left=(tk.px/cur.w*100)+"%"; b.style.top=(tk.py/cur.h*100)+"%";
     if(tk._neu) b.className+=" pneu";
-    b.onclick=function(e){ if(pv.ns) return; pv.sel=(pv.sel===tk.id?null:tk.id); if(pv.sel) tkAuf[tk.id]=true; pvRender(); }; // V40: beim Setzen eines neuen Schotts zählt der Tipp als Stelle im Plan
+    b.setAttribute("data-tk",tk.id);
+    // V46: Ein zweiter Tipp auf den gewählten Punkt schließt das Schott nicht mehr (Monteure flogen bei SBEL so aus dem Ticket, Petri 17.12.2026); zu nur noch mit ▼.
+    // Liegen mehrere Punkte fast übereinander (SBEL #14/#37/#38), fragt die App, welches Schott gemeint ist, statt das obere zu öffnen.
+    b.onclick=function(e){ if(pv.ns) return;
+      if(pv.sel===tk.id&&!pv.wahl) return; // schon offen: offen lassen
+      var nah=[]; try{ var rb=b.getBoundingClientRect(), mx=rb.left+rb.width/2, my=rb.top+rb.height/2;
+        Array.prototype.forEach.call(P.querySelectorAll(".pin[data-tk]"),function(o){ var ro2=o.getBoundingClientRect(); var dx=ro2.left+ro2.width/2-mx, dy=ro2.top+ro2.height/2-my; if(Math.sqrt(dx*dx+dy*dy)<=22) nah.push(o.getAttribute("data-tk")); }); }catch(x){ nah=[]; }
+      if(nah.length>1&&!(pv.wahl&&pv.wahl.join()===nah.join())){ pv.wahl=nah; pvRender(); return; }
+      pv.wahl=null; pv.sel=tk.id; tkAuf[tk.id]=true; pvRender(); }; // V40: beim Setzen eines neuen Schotts zählt der Tipp als Stelle im Plan
     P.appendChild(b);
   });
   if(pv.ns&&pv.ns.fp===cur.id&&pv.ns.x!==null){ var nm=el("button","pin zu sel pneu","+"); nm.tabIndex=-1; nm.style.left=(pv.ns.x*100)+"%"; nm.style.top=(pv.ns.y*100)+"%"; nm.style.pointerEvents="none"; P.appendChild(nm); }
@@ -786,6 +818,17 @@ function pvRender(){
     var ngo=el("button","neu",t("nsGo")); ngo.disabled=!gesetzt; ngo.onclick=function(){ ngo.disabled=true; nsAnlegen(cur); }; K.appendChild(ngo);
     var nab=el("button","linkbtn",t("nsAb")); nab.onclick=function(){ pv.ns=null; if(!pvPlaene(pr).length){ pvClose(); return; } pvRender(); }; K.appendChild(nab);
     }
+  } else if(pv.wahl&&pv.wahl.length>1){
+    // V46: mehrere Punkte an derselben Stelle – Schott auswählen
+    K.className="pvk auf";
+    var wz=el("button","pvx","▼"); wz.onclick=function(){ pv.wahl=null; pvRender(); }; K.appendChild(wz);
+    K.appendChild(el("div","l",t("pvWahl")));
+    var wl=el("div","pvchips");
+    pv.wahl.forEach(function(id){ var tk0=(pr.tickets||[]).filter(function(x){return x.id===id})[0]; if(!tk0) return; var tk=tkEff(tk0);
+      var wb=el("button","pin "+pvFarbe(tk),(tk.status==="Geschottet"||tk._status==="fertig"?"✓":"")+"#"+tk.nr); wb.style.position="static"; wb.style.transform="none";
+      wb.onclick=function(){ pv.wahl=null; pv.sel=id; tkAuf[id]=true; pvRender(); }; wl.appendChild(wb);
+      var nmw=ro(tk.name||""); if(nmw) wl.appendChild(el("span","",nmw.length>40?nmw.slice(0,40)+"…":nmw)); });
+    K.appendChild(wl);
   } else if(selTk){
     var zu=el("button","pvx","▼"); zu.onclick=function(){ pv.sel=null; pvRender(); }; K.appendChild(zu);
     K.appendChild(tkNode(pr,selTk)); K.className="pvk auf"; K.scrollTop=top;
@@ -818,7 +861,7 @@ function loadPlan(frisch){
   if(!plan){$("aziBox").textContent=t("pLoad");$("saptBox").textContent=t("pLoad")}
   return send({action:"plan",token:token,frisch:!!frisch}).then(function(r){
     planBusy=false;
-    if(r&&r.ok){r._t=Date.now();r._offline=false;plan=r;ls("faz_plan",JSON.stringify(plan));renderPlan()}
+    if(r&&r.ok){r._t=Date.now();r._offline=false;plan=r;planSpeichern();renderPlan()}
     else if(r&&r.error==="plan"){ if(plan){plan._offline=true;renderPlan();show("err",t("pErr")+(r.msg?" ("+r.msg+")":""))} else {$("aziBox").textContent=t("pErr")+" "+(r.msg||"");$("saptBox").textContent=t("pErr")} } // V34: Serverfehler beim Laden auch dann melden, wenn ein alter Plan da ist
     else if(r&&r.error==="token"){ show("err",t("invalid")); }
     else { // V34: jeder andere Serverfehler (server, busy …) – vorher passierte nichts und „Se încarcă planul…“ blieb stehen
@@ -852,6 +895,10 @@ T.ro.schFalsch="Numărul nu are forma corectă. Verifică plăcuța și scrie-l 
 T.de.schFalsch="Die Nummer hat nicht die richtige Form. Bitte am Schild prüfen und wie im Beispiel schreiben: 114.04-BDS-03.00017 oder 111.02-RLT-02.44-GM0001.";
 T.ro.schFrage="Numărul de pe plăcuță este corect? → "; T.de.schFrage="Stimmt die Nummer vom Schild? → ";
 T.ro.schOk="Salvează numărul"; T.de.schOk="Nummer speichern";
+/* V46: freiwilliges Feld für Tickets ohne Schottnummer */
+T.ro.schTitelOpt="Numărul de pe plăcuță (dacă există)"; T.de.schTitelOpt="Nummer vom Schild (wenn vorhanden)";
+T.ro.schHinOpt="Dacă trecerea are plăcuță, scrie numărul de pe ea, ex. 114.04-BDS-03.00017. Nu e obligatoriu.";
+T.de.schHinOpt="Hat das Schott ein Schild, schreib die Nummer, z. B. 114.04-BDS-03.00017. Keine Pflicht.";
 var pk={meta:{},busy:false,lauf:"",fehler:"",foto:null,da:false};
 try{ pk.foto=JSON.parse(localStorage.getItem("faz_pkf")||"null"); }catch(e){ pk.foto=null; }
 function pkKurz(u){ var h=5381,s=String(u); for(var i=0;i<s.length;i++) h=((h*33)^s.charCodeAt(i))>>>0; return h.toString(36)+"."+s.length; } // kurze Kennung einer Foto-Adresse (die Adresse selbst wird nicht abgelegt)
@@ -1195,7 +1242,7 @@ function tkEff(tk){
     else if(p.was==="feld"){ var f=e.offen.filter(function(x){return x.id===p.feld})[0]; e.offen=e.offen.filter(function(x){return x.id!==p.feld}); if(f) drop(f.name); }
     else if(p.was==="foto"){ if(p.art==="nachher"){e.fotos.nachher++;drop("Foto nachher")} else {e.fotos.vorher++;drop("Foto vorher")} e.bilder.push({u:p.b64,f:p.b64,a:p.art==="nachher"?"n":"v",_p:true}); }
     else if(p.was==="status"){ e._status=p.status; }
-    else if(p.was==="schild"&&schildFehlt(e.name)){ e.name=String(e.name||"").replace(/[\s.\-\/,:]+$/,"").trim()+" / "+p.nr; e.schild=false; e._schildQ=true; } // V45: Nummer wartet aufs Senden
+    else if(p.was==="schild"&&!schildDa(e.name)){ e.name=schildName(e.name,p.nr); e.schild=false; e._schildQ=true; } // V45: Nummer wartet aufs Senden
   });
   if(!schildFehlt(e.name)) drop(SCHILD_TEXT);
   var hatBH=!e.offen.some(function(x){return /breite|höhe|hoehe|duchbruch|durchbruch|durchmesser/i.test(x.name)});
@@ -1237,7 +1284,7 @@ function tkUpdate(id, neu){
   var f=tkFind(id); if(!f){ loadPlan(true); return; } // nicht gefunden: Plan frisch laden statt nichts anzuzeigen
   f.alle.forEach(function(x){ var alt=x.tk.status; Object.keys(neu).forEach(function(k){ x.tk[k]=neu[k]; });
     if(x.tk.status==="Geschottet"&&alt&&alt!=="Geschottet"){ x.tk._jetzt=true; x.tk._vorher=alt; } }); // Pro7-Ordner: heute fertig gemeldet bleibt bis zum Neuladen sichtbar
-  ls("faz_plan",JSON.stringify(plan)); renderPlan();
+  planSpeichern(); renderPlan();
 }
 function tkSend(pr, tk, payload, btn){
   payload.action="ticket"; payload.token=token; payload.projekt=pr.id; payload.ticket=tk.id;
@@ -1324,7 +1371,32 @@ function feldPruefen(f,roh){
   if(f.typ==="zahl"&&!/^-?\d+([.,]\d+)?$/.test(v)) return {fehler:t("eZahl")+n};
   return {wert:v};
 }
+/* V45/V46: Feld „Nummer vom Schild“. pflicht=true: nur TERM im Namen, FERTIG wartet darauf. pflicht=false: freiwillig (Ticket ohne Schottnummer oder schon fertig). */
+function schBox(pr,tk,pflicht){
+  var sb=el("div","probbox"); sb.style.border="2px solid "+(pflicht?"#f9a825":"#90a4ae");
+  sb.appendChild(el("div","sh",t(pflicht?"schTitel":"schTitelOpt")));
+  sb.appendChild(el("div","l",t(pflicht?"schHin":"schHinOpt")));
+  var sw=el("div","fi"); var si=document.createElement("input"); si.type="text"; si.maxLength=40; si.placeholder=t("schPh");
+  si.autocapitalize="characters"; si.autocomplete="off"; si.spellcheck=false; si.value=schEing[tk.id]||"";
+  si.oninput=function(){ schEing[tk.id]=si.value; si.style.borderColor=""; };
+  var sok=el("button","sv",t("schOk"));
+  sok.onclick=function(){
+    var n=schildNorm(si.value);
+    if(!n){ si.style.borderColor="#c62828"; show("err",t("schFalsch")); try{ si.focus(); }catch(e){} return; }
+    ask(t("schFrage")+n).then(function(y){ if(!y) return; delete schEing[tk.id]; tkSend(pr,tk,{was:"schild",nr:n},sok); });
+  };
+  sw.appendChild(si); sw.appendChild(sok); sb.appendChild(sw); return sb;
+}
+// V46: Ein fehlerhaftes Schott darf weder die Liste noch den Plan leer werfen – dann kommt eine kurze Meldung statt des Schotts.
 function tkNode(pr, tk){
+  try{ return tkNodeIn(pr,tk); }
+  catch(e){
+    try{ console.error("tkNode",tk&&tk.nr,e); }catch(x){}
+    var k=el("div","tk"); k.appendChild(el("div","tn","#"+(tk&&tk.nr)+" "+((tk&&tk.name)||"")));
+    k.appendChild(el("div","miss","⚠ "+t("tkFehl"))); return k;
+  }
+}
+function tkNodeIn(pr, tk){
   tk=tkEff(tk); // wartende Aktionen überlagern
   var k=el("div","tk"+(tk.status==="Geschottet"?" gata":(tk.fertigMoeglich?" ready":"")));
   var tn=el("div","tn","#"+tk.nr+" "+tk.name);
@@ -1484,6 +1556,7 @@ if(offenF.some(function(f){return /breite|höhe|hoehe/i.test(f.name)})) s4.appen
   // Nach FERTIG (Nachbearbeitung): Material lässt sich nachtragen (V34 – Victor 26.11.2026: „nu am putut să trec câtă folie am folosit“)
   if(done){
     var sN=el("div","step");
+    if(schildFehlt(tk.name)||schildOpt(pr,tk)) sN.appendChild(schBox(pr,tk,false)); // V46: Nummer vom Schild auch nach FERTIG nachtragen
     if(!matBox(pr,tk,sN,null)){ var mn=el("button","linkbtn","📦 "+t("tkMatNach")); mn.onclick=function(){ matAuf[tk.id]={liste:[],werte:{},extra:"",ohne:true,nach:true}; renderPlan(); }; sN.appendChild(mn); }
     k.appendChild(sN); return k;
   }
@@ -1493,21 +1566,8 @@ if(offenF.some(function(f){return /breite|höhe|hoehe/i.test(f.name)})) s4.appen
   if(schFehlt&&fehlt6.indexOf(SCHILD_TEXT)<0) fehlt6.push(SCHILD_TEXT);
   if(!schFehlt) fehlt6=fehlt6.filter(function(x){ return x!==SCHILD_TEXT; });
   if(fehlt6.length) s6.appendChild(el("div","miss",t("tkFehlt")+" "+fehlt6.map(fx).join(", ")));
-  if(schFehlt){
-    var sb=el("div","probbox"); sb.style.border="2px solid #f9a825";
-    sb.appendChild(el("div","sh",t("schTitel")));
-    sb.appendChild(el("div","l",t("schHin")));
-    var sw=el("div","fi"); var si=document.createElement("input"); si.type="text"; si.maxLength=40; si.placeholder=t("schPh");
-    si.autocapitalize="characters"; si.autocomplete="off"; si.spellcheck=false; si.value=schEing[tk.id]||"";
-    si.oninput=function(){ schEing[tk.id]=si.value; si.style.borderColor=""; };
-    var sok=el("button","sv",t("schOk"));
-    sok.onclick=function(){
-      var n=schildNorm(si.value);
-      if(!n){ si.style.borderColor="#c62828"; show("err",t("schFalsch")); try{ si.focus(); }catch(e){} return; }
-      ask(t("schFrage")+n).then(function(y){ if(!y) return; delete schEing[tk.id]; tkSend(pr,tk,{was:"schild",nr:n},sok); });
-    };
-    sw.appendChild(si); sw.appendChild(sok); sb.appendChild(sw); s6.appendChild(sb);
-  }
+  if(schFehlt) s6.appendChild(schBox(pr,tk,true));
+  else if(schildOpt(pr,tk)) s6.appendChild(schBox(pr,tk,false)); // V46: freiwillig, FERTIG geht auch ohne
   var row6=el("div","row6");
   var bf=el("button","fin",t("tkFertig")); bf.disabled=!tk.fertigMoeglich||schFehlt;
   bf.onclick=function(){ ask(t("tkFertigFrage")).then(function(y){ if(!y) return;
@@ -1594,7 +1654,7 @@ function aufWahl(vn){
   if(tq&&tq.length){show("warn",t("aufQueue"));tqFlush();return;}
   ALS=vn; ls("faz_als",vn);
   matAuf={}; fEing={}; pEing={}; probAuf={}; // V34: offene Dialoge und getippte Angaben nicht zum nächsten Monteur mitnehmen
-  plan=null; ls("faz_plan","");
+  plan=null; planWeg();
   aufRender(); render();
   showPane("azi"); loadPlan(true);
   send({action:"whoami",token:token}).then(function(r){ if(r&&r.ok){info.name=r.name;info.firma=r.firma;srvMerge(r);render();} });
@@ -1752,6 +1812,7 @@ function start(){
     else if(r&&r.error==="token"){show("err",t("invalid"))}
   }).catch(function(){ $("main").style.visibility=""; if(!(info&&info.setup)) showSetup(true); });
 }
+planAusIdb(); // V46: Plan aus IndexedDB, falls localStorage keinen (oder einen älteren) hat
 start();
 kvSave();
 if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").then(function(){ syncAnmelden(); }).catch(function(){}); 
